@@ -17,7 +17,7 @@ import type {
   ZipUploadResponse,
 } from '../types/api';
 
-const BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
+const BASE = (import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/+$/, '');
 
 export class ApiError extends Error {
   status: number;

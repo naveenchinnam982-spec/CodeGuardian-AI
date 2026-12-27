@@ -1,0 +1,26 @@
+# Root Netlify configuration for the CodeGuardian AI monorepo.
+# Ensures Netlify builds the React + Vite frontend inside `frontend/`
+# even if "Base directory" is left blank in the Netlify dashboard.
+
+[build]
+  base = "frontend"
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "20"
+
+# SPA fallback for React Router client-side routes and page refreshes
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
+# Security headers
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    X-Frame-Options = "DENY"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    Permissions-Policy = "camera=(), microphone=(), geolocation=()"
