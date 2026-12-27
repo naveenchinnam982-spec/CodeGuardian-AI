@@ -121,7 +121,9 @@ def _rank_model(model_name: str) -> Tuple[int, float, int, int, str]:
     """Higher tuple sorts first. Prefers gemini-3.8-flash, then newest stable flash/pro."""
     low = model_name.lower()
     if low in PREFERRED_MODEL_NAMES:
-        return (100, 99.0, 1, 1, low)
+        # Respect declared preference order; do not let alphabetical sorting override it.
+        preference = len(PREFERRED_MODEL_NAMES) - PREFERRED_MODEL_NAMES.index(low)
+        return (100, float(preference), 1, 1, low)
 
     ver_match = re.search(r"gemini-(\d+(?:\.\d+)?)", low)
     version = float(ver_match.group(1)) if ver_match else 0.0
@@ -327,7 +329,7 @@ class GeminiProvider(AIProvider):
 
         def generate_with_transient_retries(request_kwargs: Dict[str, Any], active_model: str) -> Any:
             last_exc: Optional[Exception] = None
-            for attempt in range(3):
+            for attempt in range(2):
                 try:
                     return client.models.generate_content(**request_kwargs)
                 except Exception as exc:
@@ -339,10 +341,10 @@ class GeminiProvider(AIProvider):
                         or "temporarily unavailable" in lower
                         or "internal server error" in lower
                     )
-                    if not transient or attempt == 2:
+                    if not transient or attempt == 1:
                         raise
                     logger.warning(
-                        "Gemini generateContent transient failure (attempt %s/3, model=%s, error_type=%s); retrying.",
+                        "Gemini generateContent transient failure (attempt %s/2, model=%s, error_type=%s); retrying.",
                         attempt + 1,
                         active_model,
                         type(exc).__name__,
