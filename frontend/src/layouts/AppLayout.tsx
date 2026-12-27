@@ -4,8 +4,8 @@ import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useAppStatus } from '../hooks/useAppStatus';
 
 const NAV_ITEMS = [
-  { to: '/', label: 'Website Scanner', icon: Globe },
-  { to: '/analyzer', label: 'Code Analyzer', icon: Code2 },
+  { to: '/', label: 'Code Analyzer', icon: Code2 },
+  { to: '/scanner', label: 'Website Scanner', icon: Globe },
   { to: '/history', label: 'Scan History', icon: History },
   { to: '/settings', label: 'Settings', icon: Settings },
 ];
@@ -26,7 +26,7 @@ export function AppLayout() {
       : { dot: 'bg-amber-400', text: 'AI Not Configured', style: 'border-amber-500/30 bg-amber-500/10 text-amber-200' };
 
   const isNavActive = (to: string) => {
-    if (to === '/analyzer') return location.pathname === '/analyzer' || location.pathname === '/analyze' || location.pathname === '/optimizer';
+    if (to === '/') return location.pathname === '/' || location.pathname === '/analyzer' || location.pathname === '/analyze' || location.pathname === '/optimizer';
     return location.pathname === to;
   };
 
