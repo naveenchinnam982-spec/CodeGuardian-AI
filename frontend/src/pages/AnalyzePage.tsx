@@ -450,12 +450,12 @@ export function AnalyzePage({ defaultMode = 'complete' }: { defaultMode?: Analys
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="mr-auto min-w-[220px]">
           <div className="flex items-center gap-2">
-            <span className="rounded-full border border-cyan-400/30 bg-cyan-400/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.18em] text-cyan-300">AI Workspace</span>
+            <span className="rounded-full border border-cyan-300/30 bg-gradient-to-r from-cyan-400/15 via-blue-500/15 to-violet-500/15 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.2em] text-cyan-200 shadow-[0_0_22px_rgba(34,211,238,0.08)]">AI Workspace</span>
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_10px_#34d399]" />
             <span className="text-[10px] font-medium uppercase tracking-wider text-slate-500">Ready to analyze</span>
           </div>
-          <h1 className="cg-analyzer-heading mt-1 text-xl font-extrabold tracking-tight sm:text-2xl">Code Analyzer</h1>
-          <p className="mt-0.5 text-xs text-slate-400">Find bugs, uncover security risks, and improve your code with AI.</p>
+          <h1 className="cg-analyzer-heading mt-1 text-2xl font-black tracking-tight sm:text-3xl">Code Analyzer</h1>
+          <p className="mt-1 text-sm text-slate-300/90">Find bugs, uncover security risks, and improve your code with AI.</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -507,7 +507,7 @@ export function AnalyzePage({ defaultMode = 'complete' }: { defaultMode?: Analys
             type="button"
             onClick={() => runAnalysis(mode, 'analyze')}
             disabled={loading}
-            className="cg-btn-secondary h-8 text-xs"
+            className="cg-btn-secondary h-9 text-xs"
           >
             {loading && activeAction === 'analyze' ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -521,7 +521,7 @@ export function AnalyzePage({ defaultMode = 'complete' }: { defaultMode?: Analys
             type="button"
             onClick={() => runAnalysis('fix', 'fix')}
             disabled={loading}
-            className="cg-btn-primary h-8 px-4 text-xs font-semibold"
+            className="cg-btn-primary h-9 px-4 text-xs font-bold shadow-[0_8px_25px_rgba(59,130,246,0.22)]"
           >
             {loading && activeAction === 'fix' ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
