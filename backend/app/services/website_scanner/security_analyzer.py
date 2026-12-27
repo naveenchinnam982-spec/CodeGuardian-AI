@@ -1,10 +1,12 @@
 import socket
 import ssl
 from datetime import datetime, timezone
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 from urllib.parse import urlparse
 
 from app.services.website_scanner.website_crawler import PageExtractor
+
+Tuple_CertResult = Tuple[Optional[Dict[str, str]], Optional[Dict[str, object]]]
 
 
 def _finding(fid: str, title: str, severity: str, url: str, description: str, evidence: str, recommendation: str) -> Dict[str, str]:
@@ -64,9 +66,6 @@ def check_tls_certificate(url: str, timeout: int = 8) -> Tuple_CertResult:
         )
     except Exception:
         return None, None
-
-
-Tuple_CertResult = tuple[Optional[Dict[str, str]], Optional[Dict[str, object]]]
 
 
 def analyze_security(
