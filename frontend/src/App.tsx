@@ -15,7 +15,7 @@ export function App() {
       <BrowserRouter>
         <Routes>
           <Route element={<AppLayout />}>
-            <Route path="/" element={<WebsiteScannerPage />} />
+            <Route path="/" element={<AnalyzePage />} />
             <Route path="/scanner" element={<WebsiteScannerPage />} />
             <Route path="/analyzer" element={<AnalyzePage />} />
             <Route path="/analyze" element={<AnalyzePage />} />
