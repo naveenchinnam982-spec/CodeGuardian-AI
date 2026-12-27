@@ -160,7 +160,7 @@ export const api = {
     request<{ connected: boolean; provider: string; model: string; latency_ms: number }>(
       '/api/ai/test',
       { method: 'POST' },
-      30_000
+      90_000
     ),
   limits: () => request<LimitsResponse>('/api/settings/limits', undefined, 20_000),
   dashboardStats: () => request<DashboardStats>('/api/dashboard/stats'),
