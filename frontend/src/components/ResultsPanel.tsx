@@ -272,15 +272,20 @@ function ResultsPanelInner({
                   <code>{result.corrected_code}</code>
                 </pre>
 
+                <p className="text-[11px] leading-relaxed text-slate-400">
+                  Applying replaces the code in the editor with the corrected version. It does not save over your original file or publish anything. Use <strong className="text-slate-300">Compare Diff</strong> to review changes first, or <strong className="text-slate-300">Restore Original Code</strong> to undo.
+                </p>
                 <div className="flex flex-wrap gap-2">
                   {onApplyFix && (
                     <button
                       type="button"
                       onClick={() => onApplyFix(result.corrected_code!)}
-                      className="cg-btn-primary text-xs"
+                      disabled={fixApplied}
+                      title="Replaces the code currently shown in the editor. It does not change the original file on your device."
+                      className="cg-btn-primary text-xs disabled:cursor-default disabled:opacity-70"
                     >
-                      <Check className="h-3.5 w-3.5" />
-                      Apply All Fixes
+                      {fixApplied ? <CheckCircle2 className="h-3.5 w-3.5" /> : <Check className="h-3.5 w-3.5" />}
+                      {fixApplied ? 'Applied to Editor' : 'Apply Fixes to Editor'}
                     </button>
                   )}
                   <button type="button" onClick={onOpenDiff} className="cg-btn-secondary text-xs">
