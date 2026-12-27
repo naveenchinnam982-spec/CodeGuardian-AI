@@ -320,18 +320,40 @@ class GeminiProvider(AIProvider):
         return chosen, auto_selected
 
     def _generate_with_fallback(self, contents: str, config: Any = None) -> Tuple[Any, str, bool]:
-        """Generate content with transient retries and one model fallback for unavailable models."""
+        """Try the preferred model, then one alternate available model on upstream failures."""
         client = self._create_client()
+        models = self.list_available_models(client=client)
+        available_names = [m["name"] for m in models]
         model, auto_selected = self.resolve_model(client=client)
-        kwargs: Dict[str, Any] = {"model": model, "contents": contents}
-        if config is not None:
-            kwargs["config"] = config
+        candidates = [model]
+        # A 503/504 can be model-specific or temporary. Try one other model the key
+        # explicitly advertises, rather than returning an error after retrying only one.
+        alternates = sorted(
+            [name for name in available_names if name.lower() != model.lower()],
+            key=_rank_model,
+            reverse=True,
+        )
+        if alternates:
+            candidates.append(alternates[0])
 
-        def generate_with_transient_retries(request_kwargs: Dict[str, Any], active_model: str) -> Any:
-            last_exc: Optional[Exception] = None
+        last_exc: Optional[Exception] = None
+        for candidate_index, active_model in enumerate(candidates):
+            kwargs: Dict[str, Any] = {"model": active_model, "contents": contents}
+            if config is not None:
+                kwargs["config"] = config
+
             for attempt in range(2):
                 try:
-                    return client.models.generate_content(**request_kwargs)
+                    response = client.models.generate_content(**kwargs)
+                    if candidate_index > 0:
+                        _RESOLVED_MODEL_CACHE[self._cache_key()] = (
+                            active_model, True, time.monotonic() + _CACHE_TTL_SECONDS
+                        )
+                        self._last_used_model = active_model
+                        self._last_auto_selected = True
+                        logger.info("Gemini fallback model succeeded: %s", active_model)
+                        return response, active_model, True
+                    return response, active_model, auto_selected
                 except Exception as exc:
                     last_exc = exc
                     lower = str(exc).lower()
@@ -341,49 +363,28 @@ class GeminiProvider(AIProvider):
                         or "temporarily unavailable" in lower
                         or "internal server error" in lower
                     )
-                    if not transient or attempt == 1:
-                        raise
-                    logger.warning(
-                        "Gemini generateContent transient failure (attempt %s/2, model=%s, error_type=%s); retrying.",
-                        attempt + 1,
-                        active_model,
-                        type(exc).__name__,
-                    )
-                    time.sleep(1.0 * (2 ** attempt))
-            if last_exc:
-                raise last_exc
-            raise RuntimeError("Gemini generateContent failed without an exception.")
+                    unavailable = _is_model_unavailable_error(exc)
+                    if not transient and not unavailable:
+                        raise _map_sdk_exception(exc, active_model=active_model) from exc
 
-        try:
-            response = generate_with_transient_retries(kwargs, model)
-            return response, model, auto_selected
-        except Exception as exc:
-            if _is_model_unavailable_error(exc):
-                logger.warning("Gemini model '%s' failed as unavailable; refreshing model list.", model)
-                _RESOLVED_MODEL_CACHE.pop(self._cache_key(), None)
-                models = self.list_available_models(client=client)
-                fallback_names = [m["name"] for m in models if m["name"].lower() != model.lower()]
-                if fallback_names:
-                    fallback_model, _ = select_best_model(fallback_names, "")
-                    fallback_kwargs: Dict[str, Any] = {
-                        "model": fallback_model,
-                        "contents": contents,
-                    }
-                    if config is not None:
-                        fallback_kwargs["config"] = config
-                    try:
-                        response = generate_with_transient_retries(fallback_kwargs, fallback_model)
-                        _RESOLVED_MODEL_CACHE[self._cache_key()] = (
-                            fallback_model,
-                            True,
-                            time.monotonic() + _CACHE_TTL_SECONDS,
+                    if transient and attempt == 0:
+                        logger.warning(
+                            "Gemini upstream failure (attempt 1/2, model=%s, error_type=%s); retrying once.",
+                            active_model, type(exc).__name__,
                         )
-                        self._last_used_model = fallback_model
-                        self._last_auto_selected = True
-                        return response, fallback_model, True
-                    except Exception as retry_exc:
-                        raise _map_sdk_exception(retry_exc, active_model=fallback_model) from retry_exc
-            raise _map_sdk_exception(exc, active_model=model) from exc
+                        time.sleep(1.0)
+                        continue
+
+                    logger.warning(
+                        "Gemini model %s failed after retry (error_type=%s); %s",
+                        active_model, type(exc).__name__,
+                        "trying alternate model" if candidate_index == 0 and len(candidates) > 1 else "no alternate remains",
+                    )
+                    break
+
+        if last_exc is not None:
+            raise _map_sdk_exception(last_exc, active_model=candidates[-1]) from last_exc
+        raise AIProviderError("Gemini generation failed without returning a response.")
 
     def test_connection(self) -> Dict[str, Any]:
         """Perform a real server-side model discovery + generateContent round-trip check."""
