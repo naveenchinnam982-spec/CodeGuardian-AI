@@ -18,7 +18,7 @@ from app.services.ai_base import (
 logger = logging.getLogger(__name__)
 
 # Preferred model ordering (checked ONLY against models actually available to the configured API key)
-PREFERRED_MODEL_NAMES = ["gemini-3.8-flash"]
+PREFERRED_MODEL_NAMES = ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash"]
 
 EXCLUDED_MODEL_KEYWORDS = (
     "embedding",
