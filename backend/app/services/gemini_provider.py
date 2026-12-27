@@ -211,9 +211,11 @@ def _map_sdk_exception(exc: Exception, active_model: str = "") -> Exception:
         )
     if "token" in lower and ("limit" in lower or "too long" in lower or "exceed" in lower):
         return AIProviderError("The submitted code exceeded the AI model token limit. Try analyzing a smaller file.")
+    if any(code in lower for code in ("500", "502", "503", "504")) or "service unavailable" in lower or "temporarily unavailable" in lower:
+        return AIProviderError("Gemini is temporarily unavailable (upstream service error). Your backend and API key are reachable; please retry shortly.")
     if "timeout" in lower or "timed out" in lower:
         return AIProviderError("Gemini API request timed out. Please retry.")
-    return AIProviderError("Gemini API request failed. Please verify backend connectivity, GEMINI_API_KEY, and GEMINI_MODEL.")
+    return AIProviderError("Gemini API request failed. Please verify the Gemini API response and model configuration.")
 
 
 class GeminiProvider(AIProvider):
@@ -319,13 +321,37 @@ class GeminiProvider(AIProvider):
         """Invoke generate_content using a verified model; auto-fallback once if configured model fails 404."""
         client = self._create_client()
         model, auto_selected = self.resolve_model(client=client)
-        try:
-            kwargs: Dict[str, Any] = {"model": model, "contents": contents}
-            if config is not None:
-                kwargs["config"] = config
-            resp = client.models.generate_content(**kwargs)
-            return resp, model, auto_selected
-        except Exception as exc:
+        kwargs: Dict[str, Any] = {"model": model, "contents": contents}
+        if config is not None:
+            kwargs["config"] = config
+
+        # Gemini can briefly return 5xx during capacity or service incidents.
+        # Retry only transient upstream failures; never retry auth, quota, or bad-model errors.
+        last_exc: Optional[Exception] = None
+        for attempt in range(3):
+            try:
+                resp = client.models.generate_content(**kwargs)
+                return resp, model, auto_selected
+            except Exception as exc:
+                last_exc = exc
+                lower = str(exc).lower()
+                transient = (
+                    any(code in lower for code in ("500", "502", "503", "504"))
+                    or "service unavailable" in lower
+                    or "temporarily unavailable" in lower
+                    or "internal server error" in lower
+                )
+                if not transient or attempt == 2:
+                    break
+                logger.warning(
+                    "Gemini generateContent transient failure (attempt %s/3, model=%s, error_type=%s); retrying.",
+                    attempt + 1,
+                    model,
+                    type(exc).__name__,
+                )
+                time.sleep(1.0 * (2 ** attempt))
+
+        exc = last_exc or RuntimeError("Gemini generateContent failed without an exception.")
             if _is_model_unavailable_error(exc):
                 logger.warning("Gemini model '%s' failed as unavailable; refreshing model list.", model)
                 # Clear cache and pick the best available model excluding the failing one
