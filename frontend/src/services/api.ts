@@ -11,9 +11,14 @@ import type {
   HealthResponse,
   HistoryListResponse,
   LimitsResponse,
+  ProjectFixResponse,
+  ProjectUploadResponse,
   RepoAnalyzeResponse,
   RepoInspectResponse,
   VerificationResult,
+  WebsiteFixResponse,
+  WebsiteScanDetail,
+  WebsiteScanSummary,
   ZipUploadResponse,
 } from '../types/api';
 
@@ -299,6 +304,70 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+
+  startWebsiteScan: (url: string) =>
+    request<{ scan_id: string; url: string; status: string; progress: number }>('/api/website/scan', {
+      method: 'POST',
+      body: JSON.stringify({ url }),
+    }),
+
+  getWebsiteScanStatus: (scanId: string) =>
+    request<WebsiteScanSummary>(`/api/website/scan/${encodeURIComponent(scanId)}`, undefined, 15_000),
+
+  getWebsiteScanResults: (scanId: string) =>
+    request<WebsiteScanDetail>(`/api/website/results/${encodeURIComponent(scanId)}`, undefined, 20_000),
+
+  listWebsiteHistory: () =>
+    request<{ items: WebsiteScanSummary[]; total: number }>('/api/website/history', undefined, 20_000),
+
+  deleteWebsiteScan: (scanId: string) =>
+    request<{ deleted: boolean }>(`/api/website/scan/${encodeURIComponent(scanId)}`, { method: 'DELETE' }),
+
+  fixWebsiteIssue: (payload: { url: string; finding: Record<string, unknown>; source_code?: string }) =>
+    request<WebsiteFixResponse>('/api/website/fix', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  uploadProjectZip: (file: File) => {
+    const form = new FormData();
+    form.append('file', file);
+    return request<ProjectUploadResponse>('/api/project/upload', { method: 'POST', body: form });
+  },
+
+  analyzeProjectFiles: (payload: { upload_id: string; files: string[]; include_ai: boolean }) =>
+    request<{
+      upload_id: string;
+      files_analyzed: number;
+      file_results: Array<{ file_path: string; language: string; result?: AnalysisResult; error?: string }>;
+    }>('/api/project/analyze', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  fixProjectFile: (payload: { upload_id: string; file_path: string; instructions?: string }) =>
+    request<ProjectFixResponse>('/api/project/fix', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  downloadRepairedProject: async (payload: {
+    upload_id: string;
+    patched_files: Record<string, string>;
+  }): Promise<{ blob: Blob; filename: string }> => {
+    const res = await fetch(`${API_BASE_URL}/api/project/download`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      throw new ApiError(formatHttpError(res.status, '/api/project/download'), res.status);
+    }
+    const blob = await res.blob();
+    const cd = res.headers.get('Content-Disposition') || '';
+    const match = cd.match(/filename="([^"]+)"/);
+    return { blob, filename: match?.[1] || 'project-fixed.zip' };
+  },
 
   downloadReport: async (
     format: 'pdf' | 'json' | 'markdown',

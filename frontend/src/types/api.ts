@@ -259,6 +259,85 @@ export interface ChatMessage {
   content: string;
 }
 
+export interface WebsiteFinding {
+  id: string;
+  title: string;
+  category: string;
+  severity: SeverityLevel;
+  affected_url: string;
+  description: string;
+  evidence: string;
+  recommendation: string;
+}
+
+export interface WebsiteScanSummary {
+  id: string;
+  url: string;
+  status: 'queued' | 'running' | 'completed' | 'failed';
+  progress: number;
+  current_step: string;
+  pages_scanned: number;
+  response_time_ms: number;
+  total_findings: number;
+  critical_count: number;
+  high_count: number;
+  medium_count: number;
+  low_count: number;
+  info_count: number;
+  error_message?: string | null;
+  created_at: string;
+  completed_at?: string | null;
+}
+
+export interface WebsiteScanDetail extends WebsiteScanSummary {
+  results?: {
+    url: string;
+    pages: Array<{ url: string; status_code: number; response_time_ms: number; size_bytes: number; redirects: number }>;
+    tls?: { valid?: boolean; expires_at?: string; days_remaining?: number; error?: string } | null;
+    robots_txt?: boolean | null;
+    sitemap_xml?: boolean | null;
+    assets_checked: number;
+    findings: WebsiteFinding[];
+    checks_performed: string[];
+    checks_not_performed: string[];
+    disclaimer: string;
+  } | null;
+}
+
+export interface WebsiteFixResponse {
+  url: string;
+  finding_title: string;
+  explanation: string;
+  affected_files: string[];
+  steps: string[];
+  example_fix: string;
+  validation_status: string;
+  model: string;
+  note: string;
+}
+
+export interface ProjectUploadResponse {
+  upload_id: string;
+  archive_name: string;
+  files: Array<{ path: string; size: number; language: string }>;
+  skipped_count: number;
+  total_extracted_bytes: number;
+  frameworks: string[];
+}
+
+export interface ProjectFixResponse {
+  file_path: string;
+  language: string;
+  original_code: string;
+  corrected_code?: string | null;
+  change_summary: string[];
+  validation_status: string;
+  validation_summary?: string;
+  issues_before?: number;
+  issues_after?: number;
+  ai_error?: string;
+}
+
 export const SUPPORTED_LANGUAGES = [
   'Python',
   'Java',

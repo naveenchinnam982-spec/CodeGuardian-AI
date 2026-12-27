@@ -7,6 +7,7 @@ import { ReportsPage } from './pages/ReportsPage';
 import { RepositoryScannerPage } from './pages/RepositoryScannerPage';
 import { SecurityScannerPage } from './pages/SecurityScannerPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { WebsiteScannerPage } from './pages/WebsiteScannerPage';
 
 export function App() {
   return (
@@ -14,12 +15,14 @@ export function App() {
       <BrowserRouter>
         <Routes>
           <Route element={<AppLayout />}>
-            <Route path="/" element={<AnalyzePage />} />
+            <Route path="/" element={<WebsiteScannerPage />} />
+            <Route path="/scanner" element={<WebsiteScannerPage />} />
+            <Route path="/analyzer" element={<AnalyzePage />} />
             <Route path="/analyze" element={<AnalyzePage />} />
-            <Route path="/repository" element={<RepositoryScannerPage />} />
             <Route path="/history" element={<HistoryPage />} />
             <Route path="/settings" element={<SettingsPage />} />
-            {/* Preserved direct routes for existing links */}
+            {/* Preserved existing routes */}
+            <Route path="/repository" element={<RepositoryScannerPage />} />
             <Route path="/security" element={<SecurityScannerPage />} />
             <Route path="/reports" element={<ReportsPage />} />
             <Route path="/optimizer" element={<AnalyzePage defaultMode="fix" />} />

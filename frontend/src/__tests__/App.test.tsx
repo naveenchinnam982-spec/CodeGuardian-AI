@@ -44,17 +44,15 @@ describe('CodeGuardian AI Simplified Analyzer & Auto Fix', () => {
     }) as unknown as typeof fetch;
   });
 
-  it('renders clean sidebar, header, and prominent Analyze & Fix button', async () => {
+  it('renders clean top-header navigation and Website Scanner home page', async () => {
     render(<App />);
     await waitFor(() => {
       expect(screen.getByText('AI Not Configured')).toBeInTheDocument();
     });
-    expect(screen.getByText('Intelligent Code Analysis')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Analyzer' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Repository Scanner' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Analysis History' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Analyze Code/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Analyze & Fix/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Website Scanner' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Code Analyzer' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Scan History' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /SCAN WEBSITE/i })).toBeInTheDocument();
   });
 
   it('detects short Python snippets, JavaScript, and Java locally without API calls', () => {

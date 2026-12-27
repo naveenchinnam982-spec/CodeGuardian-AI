@@ -106,8 +106,8 @@ def _map_sdk_exception(exc: Exception) -> Exception:
         return AIProviderError("Gemini API authentication failed. Please verify your GEMINI_API_KEY configuration.")
     if ("model" in lower and ("not found" in lower or "404" in lower)) or "is not supported" in lower:
         return AIProviderError(
-            f"Configured Gemini model '{get_settings().gemini_model}' is unavailable or unsupported. "
-            "Update GEMINI_MODEL on the backend (e.g. gemini-2.5-flash)."
+            f"Configured Gemini model '{get_settings().gemini_model}' is unavailable or unsupported for this API key. "
+            "Check your active models in Google AI Studio and update GEMINI_MODEL on Render."
         )
     if "token" in lower and ("limit" in lower or "too long" in lower or "exceed" in lower):
         return AIProviderError("The submitted code exceeded the AI model token limit. Try analyzing a smaller file.")

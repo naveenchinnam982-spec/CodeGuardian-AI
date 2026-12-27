@@ -7,6 +7,7 @@ from app.api.routes_reports import router as reports_router
 from app.api.routes_repository import router as repository_router
 from app.api.routes_system import router as system_router
 from app.api.routes_upload import router as upload_router
+from app.api.routes_website import router as website_router
 from app.core.config import get_settings
 from app.core.constants import configure_logging
 from app.core.database import Base, engine
@@ -81,6 +82,7 @@ app.include_router(system_router)
 app.include_router(analyze_router)
 app.include_router(upload_router)
 app.include_router(repository_router)
+app.include_router(website_router)
 app.include_router(history_router)
 app.include_router(reports_router)
 
