@@ -27,7 +27,7 @@ class Settings(BaseSettings):
         default="",
         description="Optional Gemini model name; auto-selects a supported generateContent model when empty",
     )
-    ai_timeout_seconds: int = Field(default=60, ge=5, le=300)
+    ai_timeout_seconds: int = Field(default=20, ge=5, le=300)
 
     # Database configuration
     database_url: str = Field(default="sqlite:///./codeguardian.db")
