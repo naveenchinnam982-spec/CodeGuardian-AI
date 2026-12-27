@@ -120,17 +120,17 @@ function ResultsPanelInner({
     }
 
     return (
-      <div className="space-y-2.5">
+      <div className="min-w-0 space-y-2.5">
         {items.map((issue, idx) => (
           <div
             key={`${issue.id}-${issue.line_number ?? 'g'}-${idx}`}
             onClick={() => issue.line_number && onJumpToLine(issue.line_number, issue.column_number || 1)}
-            className={`rounded-md border border-slate-800 bg-[#0d131d] p-3.5 transition-colors ${
+            className={`min-w-0 max-w-full overflow-hidden rounded-md border border-slate-800 bg-[#0d131d] p-3.5 transition-colors ${
               issue.line_number ? 'cursor-pointer hover:border-blue-500/50' : ''
             }`}
           >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+              <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                 <span className="font-mono text-[11px] font-semibold text-slate-400">#{idx + 1}</span>
                 <SeverityBadge level={issue.severity} />
                 <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-300">
@@ -138,9 +138,9 @@ function ResultsPanelInner({
                 </span>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex shrink-0 flex-wrap items-center gap-2">
                 {issue.line_number && (
-                  <span className="font-mono text-[11px] text-blue-400">
+                  <span className="whitespace-nowrap font-mono text-[11px] text-blue-400">
                     Line {issue.line_number}
                     {issue.column_number ? `, Col ${issue.column_number}` : ''}
                   </span>
@@ -153,7 +153,7 @@ function ResultsPanelInner({
                       onFixIssue(issue);
                     }}
                     disabled={fixing}
-                    className="inline-flex items-center gap-1 rounded border border-slate-700 bg-slate-800/80 px-2 py-0.5 text-[11px] text-slate-200 hover:border-blue-500/50 hover:text-white disabled:opacity-50"
+                    className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded border border-slate-700 bg-slate-800/80 px-2 py-0.5 text-[11px] text-slate-200 hover:border-blue-500/50 hover:text-white disabled:opacity-50"
                   >
                     <Wrench className="h-3 w-3" />
                     Fix This Error
@@ -162,20 +162,20 @@ function ResultsPanelInner({
               </div>
             </div>
 
-            {issue.file_path && (
-              <p className="mt-1 font-mono text-[10px] text-slate-500">{issue.file_path}</p>
+            {issue.file_path && issue.file_path !== 'untitled' && (
+              <p className="mt-1 truncate font-mono text-[10px] text-slate-500">{issue.file_path}</p>
             )}
 
-            <h4 className="mt-1.5 text-sm font-medium text-white">{issue.title}</h4>
+            <h4 className="mt-1.5 break-words text-sm font-medium text-white">{issue.title}</h4>
 
             {issue.code_snippet && (
-              <pre className="mt-2 overflow-x-auto rounded border border-red-500/20 bg-[#090d14] px-2.5 py-1.5 font-mono text-xs text-red-200/90">
+              <pre className="mt-2 max-w-full overflow-x-auto rounded border border-red-500/20 bg-[#090d14] px-2.5 py-1.5 font-mono text-xs text-red-200/90">
                 <code>{issue.code_snippet}</code>
               </pre>
             )}
 
-            <p className="mt-2 text-xs leading-relaxed text-slate-400">{issue.description}</p>
-            <p className="mt-1.5 text-xs text-slate-300">
+            <p className="mt-2 break-words text-xs leading-relaxed text-slate-400">{issue.description}</p>
+            <p className="mt-1.5 break-words text-xs text-slate-300">
               <span className="font-medium text-blue-400">Suggested correction: </span>
               {issue.recommendation}
             </p>
@@ -186,21 +186,19 @@ function ResultsPanelInner({
   };
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      {/* Compact Stats Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 px-4 py-2.5 text-xs">
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="font-semibold text-white">{result.language}</span>
-          <span className="text-slate-500">Total: <strong className="text-slate-200">{allIssues.length}</strong></span>
-          <span className="text-slate-500">Critical: <strong className="text-red-300">{criticalCount}</strong></span>
-          <span className="text-slate-500">Warnings: <strong className="text-yellow-200">{warningIssues.length}</strong></span>
-          <span className="text-slate-500">Fixed: <strong className="text-emerald-300">{fixedCount}</strong></span>
-          <span className="text-slate-500">Unresolved: <strong className="text-slate-200">{unresolvedCount}</strong></span>
-        </div>
+    <div className="flex h-full w-full min-w-0 min-h-0 flex-col overflow-hidden">
+      {/* Compact Stats Bar (wraps cleanly, never clips) */}
+      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-slate-800 px-3.5 py-2.5 text-[11px]">
+        <span className="font-semibold text-white">{result.language}</span>
+        <span className="whitespace-nowrap text-slate-400">Total: <strong className="text-slate-100">{allIssues.length}</strong></span>
+        <span className="whitespace-nowrap text-slate-400">Critical: <strong className="text-red-300">{criticalCount}</strong></span>
+        <span className="whitespace-nowrap text-slate-400">Warnings: <strong className="text-yellow-200">{warningIssues.length}</strong></span>
+        <span className="whitespace-nowrap text-slate-400">Fixed: <strong className="text-emerald-300">{fixedCount}</strong></span>
+        <span className="whitespace-nowrap text-slate-400">Unresolved: <strong className="text-slate-100">{unresolvedCount}</strong></span>
       </div>
 
-      {/* 4 Clean Tabs */}
-      <div className="flex gap-1 overflow-x-auto border-b border-slate-800 bg-[#0d131d] px-3 py-1.5">
+      {/* 4 Clean Tabs (wraps gracefully without slicing "Fixed Code") */}
+      <div className="flex min-w-0 flex-wrap gap-1 border-b border-slate-800 bg-[#0d131d] px-3 py-1.5">
         {tabs.map((tab) => {
           const active = activeTab === tab.key;
           return (
@@ -208,7 +206,7 @@ function ResultsPanelInner({
               key={tab.key}
               type="button"
               onClick={() => setActiveTab(tab.key)}
-              className={`inline-flex shrink-0 items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+              className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 py-1.5 text-[11px] font-medium transition-colors ${
                 active
                   ? 'bg-blue-600/20 text-blue-300'
                   : 'text-slate-400 hover:bg-slate-800/70 hover:text-slate-200'
@@ -223,12 +221,12 @@ function ResultsPanelInner({
         })}
       </div>
 
-      {/* Body */}
-      <div className="flex-1 space-y-3 overflow-y-auto p-4">
+      {/* Scrollable Body (strictly constrained to panel width) */}
+      <div className="min-w-0 flex-1 space-y-3 overflow-y-auto overflow-x-hidden p-3.5">
         {result.ai_error && (
-          <div className="flex items-start gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200">
+          <div className="flex min-w-0 items-start gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200">
             <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
-            <span>{result.ai_error}</span>
+            <span className="min-w-0 break-words">{result.ai_error}</span>
           </div>
         )}
 
@@ -237,7 +235,7 @@ function ResultsPanelInner({
         {activeTab === 'warnings' && renderIssueList(warningIssues, 'No warnings or suggestions reported.')}
 
         {activeTab === 'fixed' && (
-          <div className="space-y-3">
+          <div className="min-w-0 space-y-3">
             {hasFix ? (
               <>
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -256,13 +254,13 @@ function ResultsPanelInner({
                 </div>
 
                 {effectiveVerification && (
-                  <p className="text-xs text-slate-400">{effectiveVerification.summary}</p>
+                  <p className="break-words text-xs text-slate-400">{effectiveVerification.summary}</p>
                 )}
 
                 {result.change_summary.length > 0 && (
                   <div className="rounded-md border border-slate-800 bg-[#0d131d] p-3 text-xs">
                     <p className="mb-1 font-medium text-blue-400">Changes Made</p>
-                    <ul className="list-inside list-disc space-y-0.5 text-slate-300">
+                    <ul className="list-inside list-disc space-y-0.5 break-words text-slate-300">
                       {result.change_summary.map((c, i) => (
                         <li key={i}>{c}</li>
                       ))}
@@ -270,7 +268,7 @@ function ResultsPanelInner({
                   </div>
                 )}
 
-                <pre className="max-h-72 overflow-auto rounded-md border border-slate-800 bg-[#090d14] p-3 font-mono text-xs leading-relaxed text-slate-100">
+                <pre className="max-h-72 max-w-full overflow-auto rounded-md border border-slate-800 bg-[#090d14] p-3 font-mono text-xs leading-relaxed text-slate-100">
                   <code>{result.corrected_code}</code>
                 </pre>
 
@@ -319,8 +317,8 @@ function ResultsPanelInner({
                 </div>
               </>
             ) : (
-              <div className="flex flex-col items-center justify-center rounded-md border border-dashed border-slate-800 py-10 text-center">
-                <p className="text-xs text-slate-400">
+              <div className="flex flex-col items-center justify-center rounded-md border border-dashed border-slate-800 px-4 py-10 text-center">
+                <p className="break-words text-xs text-slate-400">
                   {result.ai_status === 'completed'
                     ? 'No code rewrite was returned for this snippet.'
                     : 'Gemini AI must be configured on the backend to generate automatic fixes.'}

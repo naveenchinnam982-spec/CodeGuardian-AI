@@ -679,11 +679,11 @@ export function AnalyzePage({ defaultMode = 'complete' }: { defaultMode?: Analys
 
       {/* Main Split Workspace: Larger Editor + Compact Results Panel */}
       <div
-        className={`grid gap-4 ${
-          showResults ? 'lg:grid-cols-[minmax(0,1.75fr)_minmax(340px,1fr)]' : 'grid-cols-1'
+        className={`grid min-w-0 gap-4 ${
+          showResults ? 'lg:grid-cols-[minmax(0,1.5fr)_minmax(380px,1fr)]' : 'grid-cols-1'
         }`}
       >
-        <div className="cg-panel h-[72vh] min-h-[480px] max-h-[840px] overflow-hidden">
+        <div className="cg-panel min-w-0 h-[72vh] min-h-[480px] max-h-[840px] overflow-hidden">
           <StableCodeEditor
             ref={editorRef}
             placeholder="Paste your code here or upload a file..."
@@ -692,7 +692,7 @@ export function AnalyzePage({ defaultMode = 'complete' }: { defaultMode?: Analys
         </div>
 
         {showResults && (
-          <div className="cg-panel h-[72vh] min-h-[480px] max-h-[840px] overflow-hidden">
+          <div className="cg-panel min-w-0 w-full h-[72vh] min-h-[480px] max-h-[840px] overflow-hidden">
             {loading ? (
               <div className="flex h-full flex-col items-center justify-center gap-2.5 text-center">
                 <Loader2 className="h-6 w-6 animate-spin text-blue-400" />
