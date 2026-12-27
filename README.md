@@ -7,6 +7,10 @@
 
 **Write Better Code. Detect Bugs. Build Secure Software.**
 
+**Live Website:** https://codefix982.netlify.app
+
+**Project Description:** CodeFix982 is an AI-powered code analysis and security review platform that helps developers detect bugs, identify potential security issues, review code quality, and explore suggested fixes using static analysis tools and Google Gemini.
+
 CodeGuardian AI is a full-stack AI code review, static analysis, and security auditing platform built with React, TypeScript, Monaco Editor, FastAPI, SQLAlchemy, Alembic, and the official Google Gen AI Python SDK (`google-genai`). It combines real local static analyzers (**Python AST**, **Ruff**, **Bandit**, and JS/TS static rules/ESLint) with real **Google Gemini** analysis — never fabricating AI output or dashboard statistics.
 
 ---
