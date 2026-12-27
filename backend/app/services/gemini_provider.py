@@ -318,53 +318,59 @@ class GeminiProvider(AIProvider):
         return chosen, auto_selected
 
     def _generate_with_fallback(self, contents: str, config: Any = None) -> Tuple[Any, str, bool]:
-        """Invoke generate_content using a verified model; auto-fallback once if configured model fails 404."""
+        """Generate content with transient retries and one model fallback for unavailable models."""
         client = self._create_client()
         model, auto_selected = self.resolve_model(client=client)
         kwargs: Dict[str, Any] = {"model": model, "contents": contents}
         if config is not None:
             kwargs["config"] = config
 
-        # Gemini can briefly return 5xx during capacity or service incidents.
-        # Retry only transient upstream failures; never retry auth, quota, or bad-model errors.
-        last_exc: Optional[Exception] = None
-        for attempt in range(3):
-            try:
-                resp = client.models.generate_content(**kwargs)
-                return resp, model, auto_selected
-            except Exception as exc:
-                last_exc = exc
-                lower = str(exc).lower()
-                transient = (
-                    any(code in lower for code in ("500", "502", "503", "504"))
-                    or "service unavailable" in lower
-                    or "temporarily unavailable" in lower
-                    or "internal server error" in lower
-                )
-                if not transient or attempt == 2:
-                    break
-                logger.warning(
-                    "Gemini generateContent transient failure (attempt %s/3, model=%s, error_type=%s); retrying.",
-                    attempt + 1,
-                    model,
-                    type(exc).__name__,
-                )
-                time.sleep(1.0 * (2 ** attempt))
+        def generate_with_transient_retries(request_kwargs: Dict[str, Any], active_model: str) -> Any:
+            last_exc: Optional[Exception] = None
+            for attempt in range(3):
+                try:
+                    return client.models.generate_content(**request_kwargs)
+                except Exception as exc:
+                    last_exc = exc
+                    lower = str(exc).lower()
+                    transient = (
+                        any(code in lower for code in ("500", "502", "503", "504"))
+                        or "service unavailable" in lower
+                        or "temporarily unavailable" in lower
+                        or "internal server error" in lower
+                    )
+                    if not transient or attempt == 2:
+                        raise
+                    logger.warning(
+                        "Gemini generateContent transient failure (attempt %s/3, model=%s, error_type=%s); retrying.",
+                        attempt + 1,
+                        active_model,
+                        type(exc).__name__,
+                    )
+                    time.sleep(1.0 * (2 ** attempt))
+            if last_exc:
+                raise last_exc
+            raise RuntimeError("Gemini generateContent failed without an exception.")
 
-        exc = last_exc or RuntimeError("Gemini generateContent failed without an exception.")
+        try:
+            response = generate_with_transient_retries(kwargs, model)
+            return response, model, auto_selected
+        except Exception as exc:
             if _is_model_unavailable_error(exc):
                 logger.warning("Gemini model '%s' failed as unavailable; refreshing model list.", model)
-                # Clear cache and pick the best available model excluding the failing one
                 _RESOLVED_MODEL_CACHE.pop(self._cache_key(), None)
                 models = self.list_available_models(client=client)
                 fallback_names = [m["name"] for m in models if m["name"].lower() != model.lower()]
                 if fallback_names:
                     fallback_model, _ = select_best_model(fallback_names, "")
+                    fallback_kwargs: Dict[str, Any] = {
+                        "model": fallback_model,
+                        "contents": contents,
+                    }
+                    if config is not None:
+                        fallback_kwargs["config"] = config
                     try:
-                        kwargs = {"model": fallback_model, "contents": contents}
-                        if config is not None:
-                            kwargs["config"] = config
-                        resp = client.models.generate_content(**kwargs)
+                        response = generate_with_transient_retries(fallback_kwargs, fallback_model)
                         _RESOLVED_MODEL_CACHE[self._cache_key()] = (
                             fallback_model,
                             True,
@@ -372,7 +378,7 @@ class GeminiProvider(AIProvider):
                         )
                         self._last_used_model = fallback_model
                         self._last_auto_selected = True
-                        return resp, fallback_model, True
+                        return response, fallback_model, True
                     except Exception as retry_exc:
                         raise _map_sdk_exception(retry_exc, active_model=fallback_model) from retry_exc
             raise _map_sdk_exception(exc, active_model=model) from exc
