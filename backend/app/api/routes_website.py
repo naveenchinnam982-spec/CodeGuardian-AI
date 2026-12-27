@@ -188,9 +188,7 @@ Respond ONLY with valid JSON:
     try:
         from google.genai import types
 
-        client = provider._create_client()  # noqa: SLF001
-        response = client.models.generate_content(
-            model=provider.model_name,
+        response, used_model, _ = provider._generate_with_fallback(  # noqa: SLF001
             contents=prompt,
             config=types.GenerateContentConfig(temperature=0.15, response_mime_type="application/json"),
         )
@@ -205,7 +203,7 @@ Respond ONLY with valid JSON:
             "steps": [str(x) for x in (parsed.get("steps") or []) if x],
             "example_fix": str(parsed.get("example_fix") or ""),
             "validation_status": "fix_generated",
-            "model": provider.model_name,
+            "model": used_model,
             "note": "Remote websites cannot be modified from a URL scan. Apply this fix in your project source code or upload your project ZIP.",
         }
     except AINotConfiguredError as exc:

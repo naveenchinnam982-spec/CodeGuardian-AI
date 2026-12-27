@@ -22,6 +22,34 @@ def health_check():
     }
 
 
+@router.get("/ai/models")
+def list_ai_models():
+    """List generateContent-capable Gemini models available to the configured backend API key (never exposes keys)."""
+    provider = get_ai_provider()
+    if not provider.is_configured():
+        raise HTTPException(
+            status_code=503,
+            detail="AI Not Configured: Set GEMINI_API_KEY on the backend to list available models.",
+        )
+    try:
+        models = provider.list_available_models()
+        active_model, auto_selected = provider.resolve_model()
+        return {
+            "provider": provider.provider_name,
+            "configured_model": get_settings().gemini_model.strip() or None,
+            "active_model": active_model,
+            "auto_selected": auto_selected,
+            "count": len(models),
+            "models": models,
+        }
+    except AINotConfiguredError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+    except AIRateLimitError as exc:
+        raise HTTPException(status_code=429, detail=str(exc))
+    except AIError as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
+
+
 @router.post("/ai/test")
 def test_ai_connection():
     """Verify live Gemini API communication strictly from the backend."""

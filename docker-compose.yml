@@ -19,7 +19,7 @@ services:
       - "8000:8000"
     environment:
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
+      GEMINI_MODEL: ${GEMINI_MODEL:-}
       DATABASE_URL: postgresql+psycopg2://codeguardian:change_me_in_production@db:5432/codeguardian
       ALLOWED_ORIGINS: http://localhost:5173,http://127.0.0.1:5173
     depends_on:

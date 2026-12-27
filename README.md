@@ -102,7 +102,7 @@ Local URLs:
 | Variable | Description | Default |
 |---|---|---|
 | `GEMINI_API_KEY` | Google Gemini API key from Google AI Studio. Leave blank for static-analysis-only mode. | *(empty)* |
-| `GEMINI_MODEL` | Configurable Gemini model name | `gemini-2.5-flash` |
+| `GEMINI_MODEL` | Optional explicit Gemini model name (auto-detects supported model when blank) | *(auto-detect)* |
 | `AI_PROVIDER` | AI provider identifier (`gemini`) | `gemini` |
 | `DATABASE_URL` | SQLAlchemy DB URL (SQLite local, PostgreSQL prod) | `sqlite:///./codeguardian.db` |
 | `MAX_CODE_SIZE` | Max submitted source bytes | `100000` |

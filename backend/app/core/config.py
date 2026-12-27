@@ -23,7 +23,10 @@ class Settings(BaseSettings):
     # AI configuration
     ai_provider: str = "gemini"
     gemini_api_key: str = Field(default="", description="Google Gemini API key")
-    gemini_model: str = Field(default="gemini-2.5-flash", description="Configured Gemini model")
+    gemini_model: str = Field(
+        default="",
+        description="Optional Gemini model name; auto-selects a supported generateContent model when empty",
+    )
     ai_timeout_seconds: int = Field(default=60, ge=5, le=300)
 
     # Database configuration
@@ -66,7 +69,7 @@ class Settings(BaseSettings):
 
     @property
     def is_gemini_configured(self) -> bool:
-        return bool(self.gemini_api_key and self.gemini_model.strip())
+        return bool(self.gemini_api_key)
 
     @property
     def origins_list(self) -> List[str]:

@@ -344,3 +344,36 @@ def test_cors_origins_strip_trailing_slashes():
     )
     assert s.origins_list == ["https://my-app.netlify.app", "http://localhost:5173"]
     assert s.database_url == "postgresql://user:pass@host:5432/db"
+
+
+def test_dynamic_gemini_model_selection():
+    from app.services.gemini_provider import select_best_model
+
+    # Prefers gemini-3.8-flash when available to the API key
+    chosen, auto = select_best_model(
+        ["models/text-embedding-004", "models/gemini-2.0-flash", "models/gemini-3.8-flash", "models/imagen-3.0"],
+        configured_model="",
+    )
+    assert chosen == "gemini-3.8-flash"
+    assert auto is True
+
+    # Falls back cleanly to newest supported flash when stale configured model is missing
+    chosen2, auto2 = select_best_model(
+        ["models/gemini-2.0-flash", "models/gemini-3.0-flash-preview", "models/embedding-001"],
+        configured_model="gemini-2.5-flash",
+    )
+    assert chosen2 == "gemini-3.0-flash-preview"
+    assert auto2 is True
+
+    # Honors explicit configured model when it IS available
+    chosen3, auto3 = select_best_model(
+        ["models/gemini-2.0-flash", "models/gemini-3.8-flash"],
+        configured_model="gemini-2.0-flash",
+    )
+    assert chosen3 == "gemini-2.0-flash"
+    assert auto3 is False
+
+
+def test_ai_models_endpoint_returns_503_when_unconfigured(client):
+    resp = client.get("/api/ai/models")
+    assert resp.status_code == 503

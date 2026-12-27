@@ -115,7 +115,7 @@ export function SettingsPage() {
           <ol className="list-inside list-decimal space-y-1 text-slate-300">
             <li>Copy <code className="text-cyan-300">backend/.env.example</code> to <code className="text-cyan-300">backend/.env</code>.</li>
             <li>Set <code className="text-cyan-300">GEMINI_API_KEY</code> to your Google AI Studio key.</li>
-            <li>Set <code className="text-cyan-300">GEMINI_MODEL</code> (default: <code className="text-cyan-300">gemini-2.5-flash</code>).</li>
+            <li>Optionally set <code className="text-cyan-300">GEMINI_MODEL</code> (leave blank to auto-select a supported model from your key).</li>
             <li>Restart the FastAPI backend server and click <strong>Refresh Status</strong>.</li>
           </ol>
         </div>
