@@ -1,0 +1,75 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body,
+  #root {
+    min-height: 100%;
+    overflow-x: hidden;
+  }
+
+  body {
+    background-color: #0b0f17;
+    color: #e5e7eb;
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+  }
+}
+
+@layer components {
+  .cg-panel {
+    @apply rounded-lg border border-slate-800 bg-[#111722];
+  }
+
+  .cg-btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-md bg-blue-600 px-3.5 py-1.5 text-sm font-medium text-white transition-colors hover:bg-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/40 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .cg-btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 rounded-md border border-slate-700 bg-[#161e2e] px-3 py-1.5 text-sm font-medium text-slate-200 transition-colors hover:border-slate-600 hover:bg-[#1c2638] focus:outline-none focus:ring-2 focus:ring-blue-500/30 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .cg-input {
+    @apply w-full rounded-md border border-slate-700 bg-[#0d131d] px-3 py-1.5 text-sm text-slate-100 placeholder-slate-500 transition-colors focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500/40;
+  }
+}
+
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: #0d131d;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #283448;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #3b4c68;
+}
+
+/* Subtle Monaco issue line highlights (no animations to prevent flicker) */
+.cg-line-critical {
+  background: rgba(239, 68, 68, 0.14) !important;
+  border-left: 3px solid #ef4444;
+}
+
+.cg-line-high {
+  background: rgba(249, 115, 22, 0.12) !important;
+  border-left: 3px solid #f97316;
+}
+
+.cg-line-medium {
+  background: rgba(234, 179, 8, 0.1) !important;
+  border-left: 3px solid #eab308;
+}
+
+.cg-line-low {
+  background: rgba(59, 130, 246, 0.1) !important;
+  border-left: 3px solid #3b82f6;
+}

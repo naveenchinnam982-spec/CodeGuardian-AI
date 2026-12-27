@@ -1,0 +1,252 @@
+from unittest.mock import patch
+
+import pytest
+from app.services.ai_base import AIProvider
+
+
+class _MockFixAIProvider(AIProvider):
+    @property
+    def provider_name(self) -> str:
+        return "MockGemini"
+
+    @property
+    def model_name(self) -> str:
+        return "gemini-test"
+
+    def is_configured(self) -> bool:
+        return True
+
+    def analyze_code(self, *args, **kwargs):
+        return {
+            "summary": "Fixed undefined variable.",
+            "language": "Python",
+            "quality_score": 95,
+            "risk_level": "Minimal",
+            "total_issues": 0,
+            "syntax_errors": [],
+            "bugs": [],
+            "security_issues": [],
+            "performance_issues": [],
+            "quality_issues": [],
+            "suggestions": [],
+        }
+
+    def generate_fix(self, code, language, issues, instructions=None):
+        return {
+            "corrected_code": "def add(a, b):\n    result = a + b\n    print(result)\n\nadd(10, 20)\n",
+            "change_summary": ["Replaced undefined 'reslt' with 'result'."],
+        }
+
+    def chat(self, *args, **kwargs):
+        return "ok"
+
+
+@pytest.mark.parametrize(
+    "expected_lang,snippet",
+    [
+        ("Python", "def add(a, b):\n    result = a + b\n    print(result)\n"),
+        ("Java", 'public class Main {\n    public static void main(String[] args) {\n        System.out.println("Hi");\n    }\n}\n'),
+        ("C", '#include <stdio.h>\nint main(void) {\n    printf("Hi\\n");\n    return 0;\n}\n'),
+        ("C++", '#include <iostream>\n#include <vector>\nint main() {\n    std::cout << "Hi" << std::endl;\n    return 0;\n}\n'),
+        ("JavaScript", 'const greet = (name) => {\n    console.log("Hello " + name);\n};\n'),
+        ("TypeScript", "interface User {\n    id: number;\n    name: string;\n}\nconst u: User = { id: 1, name: 'A' };\n"),
+        ("HTML", "<!DOCTYPE html>\n<html><head><title>Hi</title></head><body><h1>Hello</h1></body></html>\n"),
+        ("CSS", "body {\n    display: flex;\n    background-color: #0b1120;\n    font-size: 16px;\n}\n"),
+        ("PHP", "<?php\n$name = $_GET['name'];\necho $name;\n?>\n"),
+        ("Go", 'package main\nimport "fmt"\nfunc main() {\n    fmt.Println("hi")\n}\n'),
+        ("Rust", 'fn main() {\n    let mut x = 5;\n    println!("{}", x);\n}\n'),
+        ("Kotlin", 'data class User(val name: String)\nfun main() {\n    println("hi")\n}\n'),
+        ("Swift", 'import Foundation\nfunc greet() -> String {\n    guard let x = Optional("hi") else { return "" }\n    return x\n}\n'),
+        ("C#", 'using System;\nnamespace App {\n    class Program {\n        static void Main(string[] args) {\n            Console.WriteLine("Hi");\n        }\n    }\n}\n'),
+        ("Ruby", "class Greeter\n  def hi(name)\n    puts name\n  end\nend\n"),
+        ("SQL", "SELECT id, name FROM users WHERE active = 1 ORDER BY name;\n"),
+        ("Dart", "import 'package:flutter/material.dart';\nclass App extends StatelessWidget {\n  Widget build(context) => Text('hi');\n}\n"),
+        ("Shell", '#!/bin/bash\nif [ -f "$1" ]; then\n    echo "exists"\nfi\n'),
+        ("JSON", '{\n  "name": "codeguardian",\n  "version": 1\n}\n'),
+        ("YAML", "---\nservice: codeguardian\nports:\n  - 8000\n  - 5173\n"),
+        ("XML", '<?xml version="1.0"?>\n<config><env>prod</env></config>\n'),
+        ("JSX", "import React from 'react';\nexport function Card() {\n  return (<div className=\"box\">Hello</div>);\n}\n"),
+        ("TSX", "import React, { useState } from 'react';\ninterface CardProps { title: string; }\nexport const Card: React.FC<CardProps> = ({ title }) => {\n  const [open] = useState<boolean>(false);\n  return <div className=\"box\">{title}</div>;\n};\n"),
+        ("Vue", '<template><div>{{ msg }}</div></template>\n<script setup lang="ts">\nconst msg = "hi";\n</script>\n<style>.x { color: red; }</style>\n'),
+    ],
+)
+def test_auto_detect_all_25_languages(client, expected_lang, snippet):
+    resp = client.post("/api/detect-language", json={"code": snippet})
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["recognized"] is True
+    assert data["language"] == expected_lang, f"Expected {expected_lang}, got {data['language']} ({data})"
+    assert data["confidence"] >= 40
+
+
+def test_unknown_language_plain_prose(client):
+    resp = client.post(
+        "/api/detect-language",
+        json={"code": "Hello this is just a normal English sentence with no code inside it at all."},
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["recognized"] is False
+    assert data["display_name"] == "Language Not Recognized"
+
+
+def test_extension_conflict_detected(client):
+    resp = client.post(
+        "/api/detect-language",
+        json={
+            "filename": "Main.java",
+            "code": "def add(a, b):\n    return a + b\n\nif __name__ == '__main__':\n    print(add(1, 2))\n",
+        },
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["language"] == "Python"
+    assert data["extension_conflict"] is True
+    assert "java" in data["conflict_message"].lower()
+
+
+def test_mixed_language_html_js_css(client):
+    snippet = "<!DOCTYPE html><html><head><style>body{color:red;}</style></head><body><script>console.log(1);</script></body></html>"
+    resp = client.post("/api/detect-language", json={"code": snippet})
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["language"] == "HTML"
+    assert "JavaScript" in data["mixed_languages"]
+    assert "CSS" in data["mixed_languages"]
+
+
+def test_mixed_language_php_html(client):
+    snippet = "<!DOCTYPE html><html><body><?php echo 'hi'; ?></body></html>"
+    resp = client.post("/api/detect-language", json={"code": snippet})
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["language"] == "PHP"
+    assert "HTML" in data["mixed_languages"]
+
+
+def test_auto_analyze_without_manual_language_python_errors(client):
+    # Undefined variable (Ruff F821) — no language field supplied!
+    code = "def add(a, b):\n    result = a + b\n    print(reslt)\n\nadd(10, 20)\n"
+    resp = client.post("/api/analyze", json={"code": code})
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["language"] == "Python"
+    assert data["result"]["detection"]["recognized"] is True
+    all_issues = data["result"]["bugs"] + data["result"]["syntax_errors"]
+    assert any("reslt" in i["description"].lower() or "reslt" in i["title"].lower() for i in all_issues)
+
+
+def test_python_syntax_and_indentation_errors(client):
+    bad_syntax = "def foo(\n    return 1\n"
+    r1 = client.post("/api/analyze/static", json={"code": bad_syntax})
+    assert r1.status_code == 200
+    assert len(r1.json()["result"]["syntax_errors"]) >= 1
+
+    bad_indent = "def foo():\nprint('oops')\n"
+    r2 = client.post("/api/analyze/static", json={"code": bad_indent})
+    assert r2.status_code == 200
+    assert len(r2.json()["result"]["syntax_errors"]) >= 1
+
+
+def test_java_missing_semicolon_static(client):
+    code = 'public class Main {\n    public static void main(String[] args) {\n        System.out.println("Hi")\n    }\n}\n'
+    resp = client.post("/api/analyze/static", json={"code": code})
+    assert resp.status_code == 200
+    assert resp.json()["language"] == "Java"
+    assert len(resp.json()["result"]["syntax_errors"]) >= 1
+
+
+def test_c_missing_semicolon_and_gets(client):
+    code = '#include <stdio.h>\nint main(void) {\n    char buf[10];\n    gets(buf);\n    printf("hi")\n    return 0;\n}\n'
+    resp = client.post("/api/analyze/static", json={"code": code})
+    assert resp.status_code == 200
+    res = resp.json()["result"]
+    assert res["language"] == "C"
+    assert len(res["security_issues"]) >= 1
+    assert len(res["syntax_errors"]) >= 1
+
+
+def test_js_syntax_error_via_node_check(client):
+    code = "const x = 1;\nfunction broken( { console.log(x); }\n"
+    resp = client.post("/api/analyze/static", json={"code": code})
+    assert resp.status_code == 200
+    res = resp.json()["result"]
+    assert res["language"] == "JavaScript"
+    assert len(res["syntax_errors"]) >= 1
+
+
+def test_html_and_css_and_json_and_yaml_and_xml_errors(client):
+    html = "<html><body><div><img src='a.png'></body></html>"
+    rh = client.post("/api/analyze/static", json={"code": html})
+    assert rh.status_code == 200
+    assert rh.json()["language"] == "HTML"
+    assert len(rh.json()["result"]["syntax_errors"]) >= 1
+
+    css = "body {\n    color: red\n    display: block;\n}\n"
+    rc = client.post("/api/analyze/static", json={"code": css})
+    assert rc.status_code == 200
+    assert rc.json()["language"] == "CSS"
+    assert len(rc.json()["result"]["syntax_errors"]) >= 1
+
+    bad_json = '{\n  "a": 1,\n}\n'
+    rj = client.post("/api/analyze/static", json={"code": bad_json, "filename": "data.json"})
+    assert rj.status_code == 200
+    assert rj.json()["language"] == "JSON"
+    assert len(rj.json()["result"]["syntax_errors"]) >= 1
+
+    bad_yaml = "service: api\n  bad: indent: here\n"
+    ry = client.post("/api/analyze/static", json={"code": bad_yaml, "filename": "cfg.yml"})
+    assert ry.status_code == 200
+    assert ry.json()["language"] == "YAML"
+    assert len(ry.json()["result"]["syntax_errors"]) >= 1
+
+    bad_xml = "<?xml version='1.0'?><root><child></root>"
+    rx = client.post("/api/analyze/static", json={"code": bad_xml, "filename": "doc.xml"})
+    assert rx.status_code == 200
+    assert rx.json()["language"] == "XML"
+    assert len(rx.json()["result"]["syntax_errors"]) >= 1
+
+
+def test_analyze_ai_returns_503_when_unconfigured(client):
+    resp = client.post("/api/analyze/ai", json={"code": "print(1)\n"})
+    assert resp.status_code == 503
+
+
+def test_fix_endpoint_honest_unconfigured_and_mocked(client):
+    code = "def add(a, b):\n    result = a + b\n    print(reslt)\n"
+    r_unconf = client.post("/api/fix", json={"code": code})
+    assert r_unconf.status_code == 200
+    assert r_unconf.json()["ai_status"] == "not_configured"
+    assert r_unconf.json()["corrected_code"] is None
+
+    with patch("app.api.routes_analyze.get_ai_provider", return_value=_MockFixAIProvider()):
+        r_mock = client.post("/api/fix", json={"code": code})
+    assert r_mock.status_code == 200
+    assert r_mock.json()["ai_status"] == "completed"
+    assert "print(result)" in r_mock.json()["corrected_code"]
+
+
+def test_verify_fix_detects_improvement(client):
+    orig = "def add(a, b):\n    result = a + b\n    print(reslt)\n\nadd(10, 20)\n"
+    fixed = "def add(a, b):\n    result = a + b\n    print(result)\n\nadd(10, 20)\n"
+    resp = client.post(
+        "/api/verify-fix",
+        json={"original_code": orig, "corrected_code": fixed, "use_ai": False},
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["issues_before"] >= 1
+    assert data["issues_after"] == 0
+    assert len(data["fixed_issues"]) >= 1
+    assert data["status"] == "improved"
+
+
+def test_upload_alias_auto_detects_content(client):
+    resp = client.post(
+        "/api/upload",
+        files={"file": ("script.txt", b"def hello():\n    print('hi')\n", "text/plain")},
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["language"] == "Python"
+    assert data["detection"]["recognized"] is True

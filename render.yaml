@@ -1,0 +1,36 @@
+services:
+  - type: web
+    name: codeguardian-ai-backend
+    runtime: python
+    rootDir: backend
+    buildCommand: pip install --upgrade pip && pip install -r requirements.txt
+    startCommand: alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-2.5-flash
+      - key: AI_PROVIDER
+        value: gemini
+      - key: AI_TIMEOUT_SECONDS
+        value: "60"
+      - key: DATABASE_URL
+        value: sqlite:///./codeguardian.db
+      - key: ALLOWED_ORIGINS
+        sync: false
+      - key: ALLOWED_ORIGIN_REGEX
+        sync: false
+      - key: DEBUG
+        value: "false"
+      - key: LOG_LEVEL
+        value: INFO
+      - key: RATE_LIMIT_PER_MINUTE
+        value: "30"
+      - key: MAX_CODE_SIZE
+        value: "100000"
+      - key: MAX_UPLOAD_SIZE_MB
+        value: "10"
