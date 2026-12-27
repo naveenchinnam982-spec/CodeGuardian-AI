@@ -53,9 +53,11 @@ MODE_INSTRUCTIONS: Dict[AnalysisMode, str] = {
         "list every significant change in 'change_summary'."
     ),
     "fix": (
-        "Fix all identified errors while preserving original functionality, features, imports, "
-        "and coding style. Do NOT delete working code or replace the program with unrelated logic. "
-        "Return complete corrected_code and explain each fix clearly in 'change_summary'."
+        "Identify ALL syntax errors, undefined variables, runtime risks, and clear logical/typo bugs "
+        "(for example, printing a misspelled string literal instead of an assigned variable). "
+        "ALWAYS return the COMPLETE, runnable corrected source code in 'corrected_code' — never "
+        "just a snippet or generic prose. Preserve original intent, functionality, imports, and style. "
+        "Explain each important fix concisely in 'change_summary'."
     ),
     "explain": (
         "Explain the code clearly in plain language for a developer. Populate the 'explanation' "
@@ -102,6 +104,11 @@ def _map_sdk_exception(exc: Exception) -> Exception:
         return AIRateLimitError("Gemini API rate limit or quota exceeded. Please retry in a moment.")
     if "api_key" in lower or "api key" in lower or "401" in lower or "403" in lower or "permission" in lower:
         return AIProviderError("Gemini API authentication failed. Please verify your GEMINI_API_KEY configuration.")
+    if ("model" in lower and ("not found" in lower or "404" in lower)) or "is not supported" in lower:
+        return AIProviderError(
+            f"Configured Gemini model '{get_settings().gemini_model}' is unavailable or unsupported. "
+            "Update GEMINI_MODEL on the backend (e.g. gemini-2.5-flash)."
+        )
     if "token" in lower and ("limit" in lower or "too long" in lower or "exceed" in lower):
         return AIProviderError("The submitted code exceeded the AI model token limit. Try analyzing a smaller file.")
     if "timeout" in lower or "timed out" in lower:

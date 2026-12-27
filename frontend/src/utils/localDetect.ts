@@ -83,6 +83,8 @@ const RULES: Array<[string, Array<[RegExp, number]>]> = [
     [/^\s*class\s+\w+.*:/m, 24],
     [/\bif\s+__name__\s*==\s*['"]__main__['"]/m, 40],
     [/\bprint\s*\(/, 16],
+    [/^\s*print\s*\([^;\n]*\)\s*$/m, 24],
+    [/^\s*[A-Za-z_]\w*\s*=\s*[^=\n]+\n[\s\S]*\bprint\s*\(/m, 18],
     [/^\s*elif\s+/m, 26],
     [/^\s*except(?:\s+\w+)?\s*:/m, 24],
     [/\bself\.\w+/, 16],

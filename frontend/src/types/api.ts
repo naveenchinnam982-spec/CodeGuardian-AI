@@ -92,6 +92,9 @@ export interface FixResponse {
   language: string;
   corrected_code?: string | null;
   change_summary: string[];
+  issues_fixed_count?: number;
+  validation_status?: string | null;
+  validation_summary?: string | null;
   ai_status: 'completed' | 'not_configured' | 'failed';
   ai_model?: string | null;
   ai_error?: string | null;

@@ -45,6 +45,7 @@ class _MockFixAIProvider(AIProvider):
     "expected_lang,snippet",
     [
         ("Python", "def add(a, b):\n    result = a + b\n    print(result)\n"),
+        ("Python", 'num=5\nprint("nu")\n'),
         ("Java", 'public class Main {\n    public static void main(String[] args) {\n        System.out.println("Hi");\n    }\n}\n'),
         ("C", '#include <stdio.h>\nint main(void) {\n    printf("Hi\\n");\n    return 0;\n}\n'),
         ("C++", '#include <iostream>\n#include <vector>\nint main() {\n    std::cout << "Hi" << std::endl;\n    return 0;\n}\n'),
@@ -222,8 +223,10 @@ def test_fix_endpoint_honest_unconfigured_and_mocked(client):
     with patch("app.api.routes_analyze.get_ai_provider", return_value=_MockFixAIProvider()):
         r_mock = client.post("/api/fix", json={"code": code})
     assert r_mock.status_code == 200
-    assert r_mock.json()["ai_status"] == "completed"
-    assert "print(result)" in r_mock.json()["corrected_code"]
+    body = r_mock.json()
+    assert body["ai_status"] == "completed"
+    assert "print(result)" in body["corrected_code"]
+    assert body["validation_status"] in {"improved", "no_static_issues", "no_change", "regressed"}
 
 
 def test_verify_fix_detects_improvement(client):

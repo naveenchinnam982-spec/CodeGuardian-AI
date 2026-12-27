@@ -157,6 +157,8 @@ SYNTAX_RULES: Dict[str, List[Tuple[re.Pattern, float]]] = {
         (re.compile(r"(?m)^\s*elif\s+.+:"), 28),
         (re.compile(r"(?m)^\s*except(?:\s+[A-Za-z_]\w*)?\s*:"), 26),
         (re.compile(r"\bprint\s*\("), 14),
+        (re.compile(r"(?m)^\s*print\s*\([^;\n]*\)\s*$"), 24),
+        (re.compile(r"(?m)^\s*[A-Za-z_]\w*\s*=\s*[^=\n]+\n[\s\S]*\bprint\s*\("), 18),
         (re.compile(r"\b(True|False|None)\b"), 10),
         (re.compile(r"(?m)^\s*@\w+"), 8),
         (re.compile(r"\bself\.\w+"), 16),
@@ -533,6 +535,10 @@ def detect_language(code: str, filename: Optional[str] = None) -> DetectionResul
         if not re.search(r"\b(const|let|var|function|public|private|System\.out|printf|fmt\.|println!|SELECT\b)\b", stripped):
             scores["Python"] += 28
             methods_hit["Python"].add("Parser Check")
+    # Also guard against `print("...")` falsely triggering Ruby/PHP/C/Java
+    if re.search(r"(?m)^\s*print\s*\(", stripped) and not re.search(r"\b(System\.out|printf|fmt\.Print|println!|echo\b|console\.log)\b", stripped):
+        scores["Python"] = max(scores["Python"], 44)
+        methods_hit["Python"].add("Syntax Analysis")
 
     # Disambiguate closely related language families cleanly
     # C++ vs C

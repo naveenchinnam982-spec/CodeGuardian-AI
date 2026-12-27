@@ -24,8 +24,13 @@ from sqlalchemy.orm import Session
 router = APIRouter(prefix="/api", tags=["Analysis"])
 
 
-def _resolve_detection(code: str, language: str | None, filename: str | None) -> tuple[str | None, DetectionInfo]:
-    """Always run automatic language detection; honor explicit override only when valid."""
+def _resolve_detection(
+    code: str,
+    language: str | None,
+    filename: str | None,
+    use_ai_fallback: bool = True,
+) -> tuple[str | None, DetectionInfo]:
+    """Always run automatic language detection (with optional Gemini fallback); honor explicit override when valid."""
     raw_det = detect_language(code, filename)
     det = DetectionInfo(**raw_det.to_dict())
 
@@ -40,6 +45,24 @@ def _resolve_detection(code: str, language: str | None, filename: str | None) ->
                 ),
             )
         return normalized, det
+
+    if use_ai_fallback and (not det.recognized or det.confidence < 55):
+        provider = get_ai_provider()
+        if provider.is_configured():
+            try:
+                ai_cls = provider.classify_language(code, filename)
+                lang_guess = normalize_language(str(ai_cls.get("language") or ""), None)
+                if lang_guess:
+                    conf = int(max(45, min(95, int(ai_cls.get("confidence") or 70))))
+                    det.language = lang_guess
+                    det.display_name = lang_guess
+                    det.recognized = True
+                    det.confidence = conf
+                    det.detection_method = "AI-Assisted Classification"
+                    det.is_valid_source_code = True
+                    det.reason = str(ai_cls.get("reason") or f"AI classified snippet as {lang_guess}.")
+            except AIError:
+                pass
 
     return (det.language if det.recognized else None), det
 
@@ -66,7 +89,9 @@ def _run_and_save(
                 detail="AI Not Configured: Set GEMINI_API_KEY in backend/.env to run AI-powered analysis.",
             )
 
-    resolved_lang, det = _resolve_detection(payload.code, payload.language, payload.filename)
+    resolved_lang, det = _resolve_detection(
+        payload.code, payload.language, payload.filename, use_ai_fallback=include_ai
+    )
     mode = forced_mode or payload.mode
     filename = payload.filename or (
         f"snippet{det.file_extension}" if det.file_extension else "untitled"
@@ -190,7 +215,9 @@ def generate_auto_fix(payload: FixRequest):
             detail=f"Source code exceeds maximum allowed size of {settings.max_code_size} bytes.",
         )
 
-    resolved_lang, det = _resolve_detection(payload.code, payload.language, payload.filename)
+    resolved_lang, det = _resolve_detection(
+        payload.code, payload.language, payload.filename, use_ai_fallback=True
+    )
     lang = resolved_lang or det.language
 
     provider = get_ai_provider()
@@ -218,10 +245,34 @@ def generate_auto_fix(payload: FixRequest):
         )
         fixed = raw.get("corrected_code")
         summary = [str(x) for x in (raw.get("change_summary") or []) if x]
+        cleaned_fixed = fixed if isinstance(fixed, str) and fixed.strip() else None
+
+        issues_fixed_count = 0
+        validation_status = None
+        validation_summary = None
+        if cleaned_fixed:
+            try:
+                ver = verify_fixed_code(
+                    original_code=payload.code,
+                    corrected_code=cleaned_fixed,
+                    filename=payload.filename,
+                    language=lang if lang != "Unknown" else None,
+                    original_issues=target_issues or None,
+                    use_ai=False,
+                )
+                issues_fixed_count = len(ver.fixed_issues)
+                validation_status = ver.status
+                validation_summary = ver.summary
+            except Exception:
+                validation_status = "not_validated"
+
         return FixResponse(
             language=lang,
-            corrected_code=fixed if isinstance(fixed, str) and fixed.strip() else None,
+            corrected_code=cleaned_fixed,
             change_summary=summary,
+            issues_fixed_count=issues_fixed_count,
+            validation_status=validation_status,
+            validation_summary=validation_summary,
             ai_status="completed",
             ai_model=provider.model_name,
         )

@@ -5,6 +5,7 @@ import {
   ChevronUp,
   Loader2,
   Play,
+  RotateCcw,
   Trash2,
   Upload,
   Wrench,
@@ -20,6 +21,8 @@ import { api, triggerDownload } from '../services/api';
 import {
   ANALYSIS_MODES,
   LANGUAGE_EXT_MAP,
+  MONACO_LANGUAGE_MAP,
+  SUPPORTED_LANGUAGES,
   type AnalysisMode,
   type AnalysisResponse,
   type CodeIssue,
@@ -33,7 +36,7 @@ export function AnalyzePage({ defaultMode = 'complete' }: { defaultMode?: Analys
   const [searchParams] = useSearchParams();
   const analysisIdParam = searchParams.get('id');
 
-  // Uncontrolled editor ref — NO React state updates on every keystroke!
+  // Uncontrolled editor ref — zero React state updates per keystroke
   const editorRef = useRef<StableCodeEditorHandle>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const detectTimerRef = useRef<number | null>(null);
@@ -41,6 +44,7 @@ export function AnalyzePage({ defaultMode = 'complete' }: { defaultMode?: Analys
   const abortRef = useRef<AbortController | null>(null);
 
   const [filename, setFilename] = useState('');
+  const [manualLanguage, setManualLanguage] = useState<string>('');
   const [localDet, setLocalDet] = useState<LocalDetection | null>(null);
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [mode, setMode] = useState<AnalysisMode>(defaultMode);
@@ -48,26 +52,27 @@ export function AnalyzePage({ defaultMode = 'complete' }: { defaultMode?: Analys
   const [storeSource, setStoreSource] = useState(storeSourceDefault);
 
   const [loading, setLoading] = useState(false);
+  const [activeAction, setActiveAction] = useState<'analyze' | 'fix' | null>(null);
   const [fixing, setFixing] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [analysis, setAnalysis] = useState<AnalysisResponse | null>(null);
   const [verification, setVerification] = useState<VerificationResult | null>(null);
+  const [originalSnapshot, setOriginalSnapshot] = useState<string | null>(null);
+  const [fixApplied, setFixApplied] = useState(false);
   const [diffOpen, setDiffOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   const [diffOriginal, setDiffOriginal] = useState('');
 
-  // ZIP state (only appears when user uploads a .zip)
+  // ZIP upload state
   const [zipSession, setZipSession] = useState<ZipUploadResponse | null>(null);
   const [zipSelected, setZipSelected] = useState<string[]>([]);
   const [zipSummary, setZipSummary] = useState<string | null>(null);
 
-  // Sync default mode when navigating directly to /optimizer
   useEffect(() => {
     setMode(defaultMode);
   }, [defaultMode]);
 
-  // Cleanup pending timers and requests on unmount
   useEffect(() => {
     return () => {
       if (detectTimerRef.current) window.clearTimeout(detectTimerRef.current);
@@ -75,7 +80,6 @@ export function AnalyzePage({ defaultMode = 'complete' }: { defaultMode?: Analys
     };
   }, []);
 
-  // Load saved analysis when opened from History
   useEffect(() => {
     if (!analysisIdParam) return;
     setLoading(true);
@@ -107,26 +111,29 @@ export function AnalyzePage({ defaultMode = 'complete' }: { defaultMode?: Analys
       .finally(() => setLoading(false));
   }, [analysisIdParam]);
 
-  // Lightweight local-only debounced language detection — ZERO API/AI calls while typing!
-  const handleContentChange = useCallback((text: string) => {
-    if (detectTimerRef.current) window.clearTimeout(detectTimerRef.current);
-    detectTimerRef.current = window.setTimeout(() => {
-      const det = detectLanguageLocally(text, filename || undefined);
-      setLocalDet((prev) => {
-        if (
-          prev?.language === det?.language &&
-          prev?.recognized === det?.recognized &&
-          prev?.monacoLanguage === det?.monacoLanguage
-        ) {
-          return prev;
+  // Lightweight local-only debounced language detection — zero API/AI requests while typing
+  const handleContentChange = useCallback(
+    (text: string) => {
+      if (detectTimerRef.current) window.clearTimeout(detectTimerRef.current);
+      detectTimerRef.current = window.setTimeout(() => {
+        const det = detectLanguageLocally(text, filename || undefined);
+        setLocalDet((prev) => {
+          if (
+            prev?.language === det?.language &&
+            prev?.recognized === det?.recognized &&
+            prev?.monacoLanguage === det?.monacoLanguage
+          ) {
+            return prev;
+          }
+          return det;
+        });
+        if (!manualLanguage && det?.monacoLanguage) {
+          editorRef.current?.setLanguage(det.monacoLanguage);
         }
-        return det;
-      });
-      if (det?.monacoLanguage) {
-        editorRef.current?.setLanguage(det.monacoLanguage);
-      }
-    }, 350);
-  }, [filename]);
+      }, 300);
+    },
+    [filename, manualLanguage]
+  );
 
   const applyMarkers = useCallback((res: AnalysisResponse) => {
     const allIssues = [
@@ -137,13 +144,13 @@ export function AnalyzePage({ defaultMode = 'complete' }: { defaultMode?: Analys
       ...res.result.quality_issues,
     ];
     editorRef.current?.applyIssues(allIssues);
-    if (res.result.detection?.monaco_language) {
-      editorRef.current?.setLanguage(res.result.detection.monaco_language);
-    }
+    const monacoId =
+      res.result.detection?.monaco_language || MONACO_LANGUAGE_MAP[res.language];
+    if (monacoId) editorRef.current?.setLanguage(monacoId);
   }, []);
 
   const runAnalysis = useCallback(
-    async (runMode: AnalysisMode) => {
+    async (runMode: AnalysisMode, actionKind: 'analyze' | 'fix') => {
       const currentCode = editorRef.current?.getValue() ?? '';
       if (!currentCode.trim()) {
         setError('Paste your code or upload a file before analyzing.');
@@ -156,14 +163,17 @@ export function AnalyzePage({ defaultMode = 'complete' }: { defaultMode?: Analys
       const myRequestId = ++requestIdRef.current;
 
       setLoading(true);
+      setActiveAction(actionKind);
       setError(null);
       setZipSummary(null);
       setVerification(null);
+      setFixApplied(false);
 
       try {
         const res = await api.analyze(
           {
             code: currentCode,
+            language: manualLanguage || undefined,
             filename: filename.trim() || undefined,
             mode: runMode,
             description: description.trim() || undefined,
@@ -171,23 +181,32 @@ export function AnalyzePage({ defaultMode = 'complete' }: { defaultMode?: Analys
           },
           controller.signal
         );
-        // Ignore stale response if user started a newer request
         if (myRequestId !== requestIdRef.current) return;
 
         setAnalysis(res);
-        // Only apply line markers if the user hasn't edited the code while the request was in flight
+        setDiffOriginal(currentCode);
+
         if ((editorRef.current?.getValue() ?? '') === currentCode) {
           applyMarkers(res);
+        }
+
+        // Only open side-by-side / preview automatically when Analyze & Fix returned valid corrected code
+        if (actionKind === 'fix' && res.result.corrected_code && res.result.corrected_code.trim()) {
+          // Keep original code safe until user clicks Apply Fix — never silently overwrite
+          setOriginalSnapshot(currentCode);
         }
       } catch (err) {
         if ((err as Error)?.name === 'AbortError') return;
         if (myRequestId !== requestIdRef.current) return;
         setError(err instanceof Error ? err.message : 'Analysis failed.');
       } finally {
-        if (myRequestId === requestIdRef.current) setLoading(false);
+        if (myRequestId === requestIdRef.current) {
+          setLoading(false);
+          setActiveAction(null);
+        }
       }
     },
-    [filename, description, storeSource, applyMarkers]
+    [filename, manualLanguage, description, storeSource, applyMarkers]
   );
 
   const collectAllIssues = useCallback((): CodeIssue[] => {
@@ -201,49 +220,62 @@ export function AnalyzePage({ defaultMode = 'complete' }: { defaultMode?: Analys
     ];
   }, [analysis]);
 
-  const handleFix = useCallback(
-    async (targetIssue?: CodeIssue) => {
-      const currentCode = editorRef.current?.getValue() ?? '';
-      if (!currentCode.trim()) return;
-      setFixing(true);
-      setError(null);
-      try {
-        const fixRes = await api.fixCode({
-          code: currentCode,
-          language: analysis?.language !== 'Unknown' ? analysis?.language : localDet?.language,
-          filename: filename.trim() || undefined,
-          issues: collectAllIssues(),
-          target_issue_id: targetIssue?.id,
-        });
-        if (fixRes.ai_status !== 'completed' || !fixRes.corrected_code) {
-          setError(fixRes.ai_error || 'Configure GEMINI_API_KEY in backend/.env to generate fixes.');
-          return;
-        }
-        setDiffOriginal(currentCode);
-        if (analysis) {
-          setAnalysis({
-            ...analysis,
-            result: {
-              ...analysis.result,
-              corrected_code: fixRes.corrected_code,
-              change_summary: fixRes.change_summary,
-            },
-          });
-        }
-        setDiffOpen(true);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to generate fix.');
-      } finally {
-        setFixing(false);
+  const handleGenerateFix = useCallback(async () => {
+    const currentCode = editorRef.current?.getValue() ?? '';
+    if (!currentCode.trim()) return;
+    setFixing(true);
+    setError(null);
+    try {
+      const fixRes = await api.fixCode({
+        code: currentCode,
+        language: manualLanguage || (analysis?.language !== 'Unknown' ? analysis?.language : localDet?.language),
+        filename: filename.trim() || undefined,
+        issues: collectAllIssues(),
+      });
+      if (fixRes.ai_status !== 'completed' || !fixRes.corrected_code) {
+        setError(fixRes.ai_error || 'Configure GEMINI_API_KEY on the backend to generate corrected code.');
+        return;
       }
-    },
-    [analysis, localDet, filename, collectAllIssues]
-  );
+      setOriginalSnapshot(currentCode);
+      setDiffOriginal(currentCode);
+      if (analysis) {
+        setAnalysis({
+          ...analysis,
+          result: {
+            ...analysis.result,
+            corrected_code: fixRes.corrected_code,
+            change_summary: fixRes.change_summary,
+          },
+        });
+      }
+      setFixApplied(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to generate corrected code.');
+    } finally {
+      setFixing(false);
+    }
+  }, [analysis, localDet, manualLanguage, filename, collectAllIssues]);
+
+  const handleApplyFix = useCallback((fixedCode: string) => {
+    const current = editorRef.current?.getValue() ?? '';
+    setOriginalSnapshot((prev) => prev ?? current);
+    setDiffOriginal(current);
+    editorRef.current?.setValue(fixedCode, true);
+    editorRef.current?.clearIssues();
+    setFixApplied(true);
+  }, []);
+
+  const handleRestoreOriginal = useCallback(() => {
+    if (originalSnapshot === null) return;
+    editorRef.current?.setValue(originalSnapshot, true);
+    setFixApplied(false);
+    if (analysis) applyMarkers(analysis);
+  }, [originalSnapshot, analysis, applyMarkers]);
 
   const handleVerifyFix = useCallback(async () => {
     const corrected = analysis?.result.corrected_code;
     if (!corrected) return;
-    const original = editorRef.current?.getValue() ?? '';
+    const original = originalSnapshot ?? diffOriginal ?? (editorRef.current?.getValue() ?? '');
     setVerifying(true);
     setError(null);
     try {
@@ -261,7 +293,7 @@ export function AnalyzePage({ defaultMode = 'complete' }: { defaultMode?: Analys
     } finally {
       setVerifying(false);
     }
-  }, [analysis, filename, collectAllIssues, aiStatus?.configured]);
+  }, [analysis, originalSnapshot, diffOriginal, filename, collectAllIssues, aiStatus?.configured]);
 
   const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -286,6 +318,9 @@ export function AnalyzePage({ defaultMode = 'complete' }: { defaultMode?: Analys
     try {
       const uploaded = await api.uploadFile(file);
       setFilename(uploaded.filename);
+      setManualLanguage('');
+      setOriginalSnapshot(null);
+      setFixApplied(false);
       editorRef.current?.setValue(uploaded.content, true);
       editorRef.current?.setLanguage(uploaded.detection.monaco_language);
       setLocalDet({
@@ -339,9 +374,12 @@ export function AnalyzePage({ defaultMode = 'complete' }: { defaultMode?: Analys
   const handleClear = useCallback(() => {
     editorRef.current?.clear();
     setFilename('');
+    setManualLanguage('');
     setLocalDet(null);
     setAnalysis(null);
     setVerification(null);
+    setOriginalSnapshot(null);
+    setFixApplied(false);
     setError(null);
     setZipSummary(null);
   }, []);
@@ -351,26 +389,19 @@ export function AnalyzePage({ defaultMode = 'complete' }: { defaultMode?: Analys
   }, []);
 
   const handleOpenDiff = useCallback(() => {
-    setDiffOriginal(editorRef.current?.getValue() ?? '');
+    setDiffOriginal(originalSnapshot ?? (editorRef.current?.getValue() ?? ''));
     setDiffOpen(true);
-  }, []);
+  }, [originalSnapshot]);
 
-  const handleApplyCode = useCallback((fixed: string) => {
-    editorRef.current?.setValue(fixed, true);
-    editorRef.current?.clearIssues();
-  }, []);
+  const displayedLanguage = manualLanguage
+    ? manualLanguage
+    : analysis?.language && analysis.language !== 'Unknown'
+      ? analysis.language
+      : localDet?.recognized
+        ? localDet.language
+        : null;
 
-  const displayedLanguage = analysis?.result.detection?.recognized
-    ? analysis.result.detection.language
-    : localDet?.recognized
-      ? localDet.language
-      : null;
-
-  const displayedConfidence = analysis?.result.detection?.recognized
-    ? analysis.result.detection.confidence
-    : localDet?.recognized && localDet.confidence >= 60
-      ? localDet.confidence
-      : null;
+  const needsManualLanguage = analysis?.language === 'Unknown' && !manualLanguage;
 
   const handleDownloadCorrected = useCallback(() => {
     if (!analysis?.result.corrected_code) return;
@@ -380,55 +411,36 @@ export function AnalyzePage({ defaultMode = 'complete' }: { defaultMode?: Analys
     triggerDownload(new Blob([analysis.result.corrected_code], { type: 'text/plain;charset=utf-8' }), fixedName);
   }, [analysis, displayedLanguage, filename]);
 
-  const handleExportReport = useCallback(
-    async (format: 'pdf' | 'markdown' | 'json') => {
-      if (!analysis) return;
-      try {
-        const { blob, filename: reportName } = await api.downloadReport(format, {
-          analysis_id: analysis.id,
-        });
-        triggerDownload(blob, reportName);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : `Failed to export ${format.toUpperCase()}.`);
-      }
-    },
-    [analysis]
-  );
-
   const showResults = Boolean(analysis || loading);
 
   return (
     <div className="mx-auto flex max-w-[1600px] flex-col gap-3">
-      {/* Compact Top Heading */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <p className="text-sm text-slate-400">Find errors. Fix code. Build better software.</p>
-        </div>
+      {/* Minimal Top Toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <p className="text-sm text-slate-400">Find errors. Fix code. Build better software.</p>
 
-        {/* Fixed-height toolbar prevents layout shift while typing */}
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex h-8 min-w-[120px] items-center justify-center rounded-md border border-slate-800 bg-[#111722] px-2.5 text-xs text-slate-300">
+          <div className="flex h-8 min-w-[100px] items-center justify-center rounded-md border border-slate-800 bg-[#111722] px-2.5 text-xs text-slate-300">
             {displayedLanguage ? (
-              <span className="truncate font-medium">
-                {displayedLanguage}
-                {displayedConfidence ? (
-                  <span className="ml-1.5 text-slate-500">{displayedConfidence}%</span>
-                ) : null}
-              </span>
+              <span className="truncate font-medium">{displayedLanguage}</span>
             ) : (
               <span className="text-slate-500">Auto-detect</span>
             )}
           </div>
 
           <input ref={fileInputRef} type="file" onChange={handleUpload} className="hidden" />
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            className="cg-btn-secondary h-8 text-xs"
-          >
+          <button type="button" onClick={() => fileInputRef.current?.click()} className="cg-btn-secondary h-8 text-xs">
             <Upload className="h-3.5 w-3.5" />
             Upload File
           </button>
+
+          {originalSnapshot !== null && fixApplied && (
+            <button type="button" onClick={handleRestoreOriginal} className="cg-btn-secondary h-8 text-xs">
+              <RotateCcw className="h-3.5 w-3.5" />
+              Restore Original
+            </button>
+          )}
+
           <button type="button" onClick={handleClear} className="cg-btn-secondary h-8 text-xs">
             <Trash2 className="h-3.5 w-3.5" />
             Clear
@@ -436,20 +448,29 @@ export function AnalyzePage({ defaultMode = 'complete' }: { defaultMode?: Analys
 
           <button
             type="button"
-            onClick={() => runAnalysis(mode)}
+            onClick={() => runAnalysis(mode, 'analyze')}
             disabled={loading}
-            className="cg-btn-primary h-8 text-xs"
+            className="cg-btn-secondary h-8 text-xs"
           >
-            {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />}
+            {loading && activeAction === 'analyze' ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Play className="h-3.5 w-3.5" />
+            )}
             Analyze Code
           </button>
+
           <button
             type="button"
-            onClick={() => runAnalysis('fix')}
+            onClick={() => runAnalysis('fix', 'fix')}
             disabled={loading}
-            className="cg-btn-secondary h-8 border-blue-500/40 text-xs text-blue-300 hover:bg-blue-600/15"
+            className="cg-btn-primary h-8 px-4 text-xs font-semibold"
           >
-            <Wrench className="h-3.5 w-3.5" />
+            {loading && activeAction === 'fix' ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Wrench className="h-3.5 w-3.5" />
+            )}
             Analyze &amp; Fix
           </button>
 
@@ -459,13 +480,38 @@ export function AnalyzePage({ defaultMode = 'complete' }: { defaultMode?: Analys
             className="inline-flex h-8 items-center gap-1 rounded-md px-2 text-xs text-slate-400 hover:bg-slate-800/70 hover:text-slate-200"
             aria-expanded={advancedOpen}
           >
-            Advanced
+            More
             {advancedOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
           </button>
         </div>
       </div>
 
-      {/* Collapsible Advanced Options (hidden by default for clean UI) */}
+      {/* Inline manual fallback prompt ONLY when language genuinely cannot be determined */}
+      {needsManualLanguage && (
+        <div className="flex flex-wrap items-center gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3.5 py-2 text-xs text-amber-200">
+          <span>Language could not be determined automatically. Select it to analyze:</span>
+          <select
+            value={manualLanguage}
+            onChange={(e) => {
+              const lang = e.target.value;
+              setManualLanguage(lang);
+              if (lang && MONACO_LANGUAGE_MAP[lang]) {
+                editorRef.current?.setLanguage(MONACO_LANGUAGE_MAP[lang]);
+              }
+            }}
+            className="cg-input w-auto py-1 text-xs"
+          >
+            <option value="">Select language...</option>
+            {SUPPORTED_LANGUAGES.map((l) => (
+              <option key={l} value={l}>
+                {l}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+
+      {/* Collapsible Advanced Options */}
       {advancedOpen && (
         <div className="cg-panel grid gap-3 p-3 md:grid-cols-12">
           <div className="md:col-span-3">
@@ -512,11 +558,7 @@ export function AnalyzePage({ defaultMode = 'complete' }: { defaultMode?: Analys
               />
               Save src
             </label>
-            <button
-              type="button"
-              onClick={() => setChatOpen(true)}
-              className="cg-btn-secondary h-8 px-2.5 text-xs"
-            >
+            <button type="button" onClick={() => setChatOpen(true)} className="cg-btn-secondary h-8 px-2.5 text-xs">
               <Bot className="h-3.5 w-3.5" />
               Chat
             </button>
@@ -524,7 +566,7 @@ export function AnalyzePage({ defaultMode = 'complete' }: { defaultMode?: Analys
         </div>
       )}
 
-      {/* ZIP selection drawer (only shown after uploading a .zip file) */}
+      {/* ZIP selection banner */}
       {zipSession && (
         <div className="cg-panel border-blue-500/40 p-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -586,13 +628,13 @@ export function AnalyzePage({ defaultMode = 'complete' }: { defaultMode?: Analys
         </div>
       )}
 
-      {/* Main Workspace: Editor gets 65-70% width when results appear, full width otherwise */}
+      {/* Main Split Workspace: Larger Editor + Compact Results Panel */}
       <div
         className={`grid gap-4 ${
-          showResults ? 'lg:grid-cols-[minmax(0,1.85fr)_minmax(340px,1fr)]' : 'grid-cols-1'
+          showResults ? 'lg:grid-cols-[minmax(0,1.75fr)_minmax(340px,1fr)]' : 'grid-cols-1'
         }`}
       >
-        <div className="cg-panel h-[68vh] min-h-[460px] max-h-[820px] overflow-hidden">
+        <div className="cg-panel h-[72vh] min-h-[480px] max-h-[840px] overflow-hidden">
           <StableCodeEditor
             ref={editorRef}
             placeholder="Paste your code here or upload a file..."
@@ -601,46 +643,49 @@ export function AnalyzePage({ defaultMode = 'complete' }: { defaultMode?: Analys
         </div>
 
         {showResults && (
-          <div className="cg-panel h-[68vh] min-h-[460px] max-h-[820px] overflow-hidden">
+          <div className="cg-panel h-[72vh] min-h-[480px] max-h-[840px] overflow-hidden">
             {loading ? (
               <div className="flex h-full flex-col items-center justify-center gap-2.5 text-center">
                 <Loader2 className="h-6 w-6 animate-spin text-blue-400" />
-                <p className="text-sm font-medium text-slate-200">Analyzing code...</p>
+                <p className="text-sm font-medium text-slate-200">
+                  {activeAction === 'fix' ? 'Analyzing & generating fix...' : 'Analyzing code...'}
+                </p>
                 <p className="text-xs text-slate-500">
-                  Running static checks{aiStatus?.configured ? ' & Gemini review' : ''}
+                  Running static checks{aiStatus?.configured ? ' & Gemini AI' : ''}
                 </p>
               </div>
             ) : analysis ? (
               <ResultsPanel
                 result={analysis.result}
                 verification={verification}
+                fixApplied={fixApplied}
+                hasOriginalSnapshot={originalSnapshot !== null}
                 fixing={fixing}
                 verifying={verifying}
                 onJumpToLine={handleJumpToLine}
                 onOpenDiff={handleOpenDiff}
-                onApplyCode={handleApplyCode}
+                onApplyFix={handleApplyFix}
+                onRestoreOriginal={handleRestoreOriginal}
                 onDownloadCorrected={handleDownloadCorrected}
-                onFixAll={() => handleFix()}
-                onFixIssue={(iss) => handleFix(iss)}
                 onVerifyFix={handleVerifyFix}
-                onExportReport={handleExportReport}
+                onFixAll={handleGenerateFix}
               />
             ) : null}
           </div>
         )}
       </div>
 
-      {/* Diff Modal */}
+      {/* Side-by-Side Diff Modal */}
       {analysis?.result.corrected_code && (
         <CodeDiffModal
           open={diffOpen}
           onClose={() => setDiffOpen(false)}
-          originalCode={diffOriginal}
+          originalCode={diffOriginal || (editorRef.current?.getValue() ?? '')}
           correctedCode={analysis.result.corrected_code}
           language={displayedLanguage || analysis.language}
           filename={filename.trim() || `code${(displayedLanguage && LANGUAGE_EXT_MAP[displayedLanguage]) || '.txt'}`}
           changeSummary={analysis.result.change_summary}
-          onApply={handleApplyCode}
+          onApply={handleApplyFix}
         />
       )}
 

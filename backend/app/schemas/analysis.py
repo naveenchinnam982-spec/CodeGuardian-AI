@@ -163,6 +163,9 @@ class FixResponse(BaseModel):
     language: str
     corrected_code: Optional[str] = None
     change_summary: List[str] = Field(default_factory=list)
+    issues_fixed_count: int = 0
+    validation_status: Optional[str] = None
+    validation_summary: Optional[str] = None
     ai_status: Literal["completed", "not_configured", "failed"]
     ai_model: Optional[str] = None
     ai_error: Optional[str] = None

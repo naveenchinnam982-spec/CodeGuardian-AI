@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../App';
 import { ResultsPanel } from '../components/ResultsPanel';
@@ -6,7 +6,7 @@ import { api } from '../services/api';
 import { detectLanguageLocally } from '../utils/localDetect';
 import type { AnalysisResult } from '../types/api';
 
-describe('CodeGuardian AI Simplified Frontend', () => {
+describe('CodeGuardian AI Simplified Analyzer & Auto Fix', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     globalThis.fetch = vi.fn((input: RequestInfo | URL) => {
@@ -19,7 +19,7 @@ describe('CodeGuardian AI Simplified Frontend', () => {
               service: 'CodeGuardian AI',
               version: '1.0.0',
               database_type: 'sqlite',
-              supported_languages: ['Python', 'JavaScript'],
+              supported_languages: ['Python', 'JavaScript', 'Java'],
             }),
             { status: 200, headers: { 'Content-Type': 'application/json' } }
           )
@@ -44,7 +44,7 @@ describe('CodeGuardian AI Simplified Frontend', () => {
     }) as unknown as typeof fetch;
   });
 
-  it('renders clean 4-item sidebar, header, and honest AI status', async () => {
+  it('renders clean sidebar, header, and prominent Analyze & Fix button', async () => {
     render(<App />);
     await waitFor(() => {
       expect(screen.getByText('AI Not Configured')).toBeInTheDocument();
@@ -53,74 +53,92 @@ describe('CodeGuardian AI Simplified Frontend', () => {
     expect(screen.getByRole('link', { name: 'Analyzer' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Repository Scanner' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Analysis History' })).toBeInTheDocument();
-    expect(screen.getAllByRole('link', { name: 'Settings' }).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByRole('button', { name: /Analyze Code/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Analyze & Fix/i })).toBeInTheDocument();
   });
 
-  it('detects languages locally without API calls during typing', () => {
-    const py = detectLanguageLocally('def calculate(a, b):\n    result = a + b\n    return result\n\nprint(calculate(10, 20))\n');
-    expect(py?.recognized).toBe(true);
-    expect(py?.language).toBe('Python');
-    expect(py?.monacoLanguage).toBe('python');
+  it('detects short Python snippets, JavaScript, and Java locally without API calls', () => {
+    const shortPy = detectLanguageLocally('num=5\nprint("nu")\n');
+    expect(shortPy?.recognized).toBe(true);
+    expect(shortPy?.language).toBe('Python');
+    expect(shortPy?.monacoLanguage).toBe('python');
 
-    const js = detectLanguageLocally('const sum = (a, b) => {\n  console.log(a + b);\n};\n');
+    const js = detectLanguageLocally('const x = 10;\nconsole.log(y);\n');
     expect(js?.language).toBe('JavaScript');
     expect(js?.monacoLanguage).toBe('javascript');
+
+    const java = detectLanguageLocally(
+      'public class Main {\n  public static void main(String[] args) {\n    System.out.println("Hello")\n  }\n}\n'
+    );
+    expect(java?.language).toBe('Java');
+    expect(java?.monacoLanguage).toBe('java');
   });
 
-  it('renders simplified 4-tab ResultsPanel and triggers jump-to-line', async () => {
+  it('renders simplified ResultsPanel with Analysis Results, Corrected Code, Apply Fix, Restore Original, and jump-to-line', async () => {
     const sample: AnalysisResult = {
-      summary: 'Detected critical eval usage.',
+      summary: 'Misspelled string literal instead of variable.',
       language: 'Python',
-      quality_score: 65,
-      risk_level: 'Critical',
+      quality_score: 80,
+      risk_level: 'Low',
       total_issues: 1,
       syntax_errors: [],
-      bugs: [],
-      security_issues: [
+      bugs: [
         {
-          id: 'AST-001',
-          title: "Use of dangerous built-in 'eval()'",
-          category: 'Security',
-          severity: 'Critical',
-          line_number: 4,
-          tool: 'Python AST',
-          description: 'Executes arbitrary code.',
-          impact: 'RCE risk',
-          recommendation: 'Use ast.literal_eval',
+          id: 'ERR-001',
+          title: 'Prints literal "nu" instead of variable num',
+          category: 'Bug',
+          severity: 'Medium',
+          line_number: 2,
+          tool: 'Gemini AI',
+          description: 'Likely intended to print the assigned variable num.',
+          impact: 'Prints wrong output.',
+          recommendation: 'Replace print("nu") with print(num).',
           confidence: 'High',
-          verification: 'Confirmed static analysis',
+          verification: 'AI identified',
         },
       ],
+      security_issues: [],
       performance_issues: [],
       quality_issues: [],
       suggestions: [],
-      corrected_code: null,
-      change_summary: [],
-      static_analyzers: [
-        { name: 'Python AST', executed: true, status: 'executed', message: 'Completed', findings_count: 1 },
-      ],
-      ai_status: 'not_configured',
-      ai_error: 'AI Not Configured',
+      corrected_code: 'num = 5\nprint(num)\n',
+      change_summary: ['Printed variable num instead of literal "nu".'],
+      static_analyzers: [],
+      ai_status: 'completed',
+      ai_model: 'gemini-2.5-flash',
       disclaimer: 'AI findings require review.',
     };
 
     const jumpSpy = vi.fn();
-    render(<ResultsPanel result={sample} onJumpToLine={jumpSpy} onOpenDiff={() => {}} />);
+    const applySpy = vi.fn();
+    const restoreSpy = vi.fn();
 
-    expect(screen.getByRole('button', { name: 'Overview' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Errors/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Security/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Corrected Code' })).toBeInTheDocument();
-    expect(screen.getByText('65/100')).toBeInTheDocument();
+    render(
+      <ResultsPanel
+        result={sample}
+        hasOriginalSnapshot={true}
+        onJumpToLine={jumpSpy}
+        onOpenDiff={() => {}}
+        onApplyFix={applySpy}
+        onRestoreOriginal={restoreSpy}
+        onDownloadCorrected={() => {}}
+      />
+    );
 
-    await act(async () => {
-      screen.getByRole('button', { name: /Security/i }).click();
-    });
-    const issueTitle = await screen.findByText("Use of dangerous built-in 'eval()'");
-    issueTitle.click();
-    expect(jumpSpy).toHaveBeenCalledWith(4);
+    expect(screen.getByText('Python')).toBeInTheDocument();
+    expect(screen.getByText('1 issue found')).toBeInTheDocument();
+    expect(screen.getByText('Fix ready')).toBeInTheDocument();
+    expect(screen.getByText('Analysis Results')).toBeInTheDocument();
+    expect(screen.getByText('Corrected Code')).toBeInTheDocument();
+
+    screen.getByText('Prints literal "nu" instead of variable num').click();
+    expect(jumpSpy).toHaveBeenCalledWith(2);
+
+    screen.getByRole('button', { name: /Apply Fix/i }).click();
+    expect(applySpy).toHaveBeenCalledWith('num = 5\nprint(num)\n');
+
+    screen.getByRole('button', { name: /Restore Original/i }).click();
+    expect(restoreSpy).toHaveBeenCalledTimes(1);
   });
 
   it('gives clear diagnostics for HTML responses, 404, 429, and 503 instead of generic errors', async () => {
