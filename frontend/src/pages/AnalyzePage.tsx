@@ -448,7 +448,15 @@ export function AnalyzePage({ defaultMode = 'complete' }: { defaultMode?: Analys
     <div className="mx-auto flex max-w-[1600px] flex-col gap-3">
       {/* Minimal Top Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <p className="text-sm text-slate-400">Find errors. Fix code. Build better software.</p>
+        <div className="mr-auto min-w-[220px]">
+          <div className="flex items-center gap-2">
+            <span className="rounded-full border border-cyan-400/30 bg-cyan-400/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.18em] text-cyan-300">AI Workspace</span>
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_10px_#34d399]" />
+            <span className="text-[10px] font-medium uppercase tracking-wider text-slate-500">Ready to analyze</span>
+          </div>
+          <h1 className="cg-analyzer-heading mt-1 text-xl font-extrabold tracking-tight sm:text-2xl">Code Analyzer</h1>
+          <p className="mt-0.5 text-xs text-slate-400">Find bugs, uncover security risks, and improve your code with AI.</p>
+        </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <select
