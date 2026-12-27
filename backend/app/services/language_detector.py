@@ -31,6 +31,7 @@ EXTENSION_MAP: Dict[str, str] = {
     ".html": "HTML",
     ".htm": "HTML",
     ".css": "CSS",
+    ".scss": "SCSS",
     ".php": "PHP",
     ".go": "Go",
     ".rs": "Rust",
@@ -42,8 +43,18 @@ EXTENSION_MAP: Dict[str, str] = {
     ".sql": "SQL",
     ".dart": "Dart",
     ".sh": "Shell",
-    ".bash": "Shell",
+    ".bash": "Bash",
     ".zsh": "Shell",
+    ".ps1": "PowerShell",
+    ".psm1": "PowerShell",
+    ".psd1": "PowerShell",
+    ".r": "R",
+    ".scala": "Scala",
+    ".sc": "Scala",
+    ".pl": "Perl",
+    ".pm": "Perl",
+    ".lua": "Lua",
+    ".m": "MATLAB",
     ".json": "JSON",
     ".yaml": "YAML",
     ".yml": "YAML",
@@ -63,6 +74,7 @@ LANGUAGE_TO_EXT: Dict[str, str] = {
     "TSX": ".tsx",
     "HTML": ".html",
     "CSS": ".css",
+    "SCSS": ".scss",
     "PHP": ".php",
     "Go": ".go",
     "Rust": ".rs",
@@ -73,6 +85,14 @@ LANGUAGE_TO_EXT: Dict[str, str] = {
     "SQL": ".sql",
     "Dart": ".dart",
     "Shell": ".sh",
+    "Bash": ".sh",
+    "PowerShell": ".ps1",
+    "R": ".R",
+    "Scala": ".scala",
+    "Perl": ".pl",
+    "Lua": ".lua",
+    "MATLAB": ".m",
+    "Angular TypeScript": ".component.ts",
     "JSON": ".json",
     "YAML": ".yaml",
     "XML": ".xml",
@@ -92,6 +112,7 @@ LANGUAGE_TO_MONACO: Dict[str, str] = {
     "React": "javascript",
     "HTML": "html",
     "CSS": "css",
+    "SCSS": "scss",
     "PHP": "php",
     "Go": "go",
     "Rust": "rust",
@@ -99,6 +120,18 @@ LANGUAGE_TO_MONACO: Dict[str, str] = {
     "Swift": "swift",
     "C#": "csharp",
     "Ruby": "ruby",
+    "SQL": "sql",
+    "Dart": "dart",
+    "Shell": "shell",
+    "Bash": "shell",
+    "PowerShell": "powershell",
+    "R": "r",
+    "Scala": "scala",
+    "Perl": "perl",
+    "Lua": "lua",
+    "MATLAB": "plaintext",
+    "Angular TypeScript": "typescript",
+    "JSON": "json",
     "SQL": "sql",
     "Dart": "dart",
     "Shell": "shell",
@@ -117,6 +150,7 @@ ALL_DETECTABLE_LANGUAGES = [
     "TypeScript",
     "HTML",
     "CSS",
+    "SCSS",
     "PHP",
     "Go",
     "Rust",
@@ -127,12 +161,20 @@ ALL_DETECTABLE_LANGUAGES = [
     "SQL",
     "Dart",
     "Shell",
+    "Bash",
+    "PowerShell",
+    "R",
+    "Scala",
+    "Perl",
+    "Lua",
+    "MATLAB",
     "JSON",
     "YAML",
     "XML",
     "JSX",
     "TSX",
     "Vue",
+    "Angular TypeScript",
     "React",
 ]
 
@@ -343,6 +385,51 @@ SYNTAX_RULES: Dict[str, List[Tuple[re.Pattern, float]]] = {
         (re.compile(r"^\s*<\?xml\b", re.IGNORECASE), 58),
         (re.compile(r"<([A-Za-z_][\w:.-]*)(?:\s+[^>]*)?>[\s\S]*</\1>", re.IGNORECASE), 22),
     ],
+    "SCSS": [
+        (re.compile(r"\$[a-zA-Z_][\w-]*\s*:"), 38),
+        (re.compile(r"@(mixin|include|extend|use|forward)\b"), 46),
+        (re.compile(r"&[:.\w-]+\s*\{"), 34),
+    ],
+    "Angular TypeScript": [
+        (re.compile(r"from\s+['\"]@angular/core['\"]"), 60),
+        (re.compile(r"@(Component|Injectable|NgModule|Directive|Pipe)\s*\("), 56),
+    ],
+    "Bash": [
+        (re.compile(r"(?m)^\s*#!/.*\bbash\b"), 72),
+        (re.compile(r"\[\[\s+.+\s+\]\]"), 34),
+        (re.compile(r"\bdeclare\s+-[a-zA-Z]+\b|\blocal\s+\w+="), 32),
+    ],
+    "PowerShell": [
+        (re.compile(r"\b(Write-Host|Write-Output|Get-ChildItem|Get-Content|Invoke-RestMethod|Set-Location)\b"), 48),
+        (re.compile(r"\$[A-Za-z_]\w*\s*="), 18),
+        (re.compile(r"\b(param\s*\(|foreach\s*\(\$|-(?:eq|ne|gt|lt|match|like)\b)"), 38),
+    ],
+    "R": [
+        (re.compile(r"<-"), 30),
+        (re.compile(r"\b(library|require)\s*\([A-Za-z\"']"), 28),
+        (re.compile(r"\b(data\.frame|ggplot|tibble|mutate|summarise|c\([^)]+,)\b"), 34),
+    ],
+    "Scala": [
+        (re.compile(r"(?m)^\s*(?:object|trait|case\s+class)\s+[A-Z]\w*"), 44),
+        (re.compile(r"\bdef\s+main\s*\(\s*args\s*:\s*Array\[String\]"), 56),
+        (re.compile(r"\b(println|val\s+\w+\s*:|override\s+def)\b"), 22),
+    ],
+    "Perl": [
+        (re.compile(r"(?m)^\s*use\s+(strict|warnings)\s*;"), 56),
+        (re.compile(r"\bmy\s+[\$@%]\w+"), 44),
+        (re.compile(r"(?m)^\s*#!/.*\bperl\b"), 70),
+    ],
+    "Lua": [
+        (re.compile(r"(?m)^\s*local\s+function\s+\w+"), 44),
+        (re.compile(r"\blocal\s+\w+\s*="), 26),
+        (re.compile(r"\belseif\b[\s\S]+\bthen\b"), 34),
+        (re.compile(r"(?m)^\s*end\s*$"), 16),
+    ],
+    "MATLAB": [
+        (re.compile(r"\b(disp|fprintf|linspace|zeros|ones|meshgrid|subplot|xlabel|ylabel)\s*\("), 40),
+        (re.compile(r"(?m)^\s*function\s+(?:\[[^\]]+\]|\w+)\s*=\s*\w+\s*\("), 46),
+        (re.compile(r"(?m)^\s*%[^\n]+"), 14),
+    ],
 }
 
 # Frameworks recognized alongside the primary language
@@ -536,9 +623,27 @@ def detect_language(code: str, filename: Optional[str] = None) -> DetectionResul
             scores["Python"] += 28
             methods_hit["Python"].add("Parser Check")
     # Also guard against `print("...")` falsely triggering Ruby/PHP/C/Java
-    if re.search(r"(?m)^\s*print\s*\(", stripped) and not re.search(r"\b(System\.out|printf|fmt\.Print|println!|echo\b|console\.log)\b", stripped):
+    if re.search(r"(?m)^\s*print\s*\(", stripped) and not re.search(r"\b(System\.out|printf|fmt\.Print|println!|echo\b|console\.log|Write-Host|local\s+|my\s+\$)\b", stripped):
         scores["Python"] = max(scores["Python"], 44)
         methods_hit["Python"].add("Syntax Analysis")
+    # SCSS overrides CSS when SCSS features exist
+    if scores.get("SCSS", 0) >= 34:
+        scores["SCSS"] = max(scores["SCSS"], scores.get("CSS", 0) + 20)
+    # Angular TypeScript overrides plain TypeScript
+    if scores.get("Angular TypeScript", 0) >= 50:
+        scores["Angular TypeScript"] = max(scores["Angular TypeScript"], scores.get("TypeScript", 0) + 25)
+    # PowerShell vs PHP on `$var =`
+    if scores.get("PowerShell", 0) >= 38 and "<?php" not in stripped.lower():
+        scores["PHP"] *= 0.2
+    # Scala vs Kotlin
+    if scores.get("Scala", 0) >= 40:
+        scores["Kotlin"] *= 0.4
+    # Lua vs Ruby on `end`
+    if scores.get("Lua", 0) >= 35:
+        scores["Ruby"] *= 0.3
+    # Python vs Bash on `#!/bin/bash`
+    if scores.get("Bash", 0) >= 65:
+        scores["Shell"] *= 0.5
 
     # Disambiguate closely related language families cleanly
     # C++ vs C

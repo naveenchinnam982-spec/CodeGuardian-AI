@@ -12,6 +12,7 @@ from app.analyzers.universal_analyzer import (
     run_json_analyzer,
     run_node_js_syntax,
     run_pyright_check,
+    run_sql_analyzer,
     run_tsc_check,
     run_xml_analyzer,
     run_yaml_analyzer,
@@ -88,7 +89,7 @@ def run_static_analysis(code: str, language: str, filename: str = "untitled") ->
         all_issues.extend(eslint_issues)
         statuses.append(eslint_status)
 
-    elif language in {"TypeScript", "TSX"}:
+    elif language in {"TypeScript", "TSX", "Angular TypeScript"}:
         tsc_issues, tsc_status = run_tsc_check(code, is_tsx=(language == "TSX"))
         all_issues.extend(tsc_issues)
         statuses.append(tsc_status)
@@ -126,10 +127,15 @@ def run_static_analysis(code: str, language: str, filename: str = "untitled") ->
             all_issues.extend(js_issues)
             statuses.append(js_status)
 
-    elif language == "CSS":
+    elif language in {"CSS", "SCSS"}:
         css_issues, css_statuses = run_css_analyzer(code)
         all_issues.extend(css_issues)
         statuses.extend(css_statuses)
+
+    elif language == "SQL":
+        sql_issues, sql_statuses = run_sql_analyzer(code)
+        all_issues.extend(sql_issues)
+        statuses.extend(sql_statuses)
 
     elif language == "JSON":
         j_issues, j_statuses = run_json_analyzer(code)

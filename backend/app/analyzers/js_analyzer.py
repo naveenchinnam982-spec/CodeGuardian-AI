@@ -116,6 +116,59 @@ def run_js_pattern_checks(code: str, language: str) -> Tuple[List[CodeIssue], An
                 )
                 idx += 1
 
+    # Lightweight undefined identifier check inside console.log/warn/error(...) calls
+    js_globals = {
+        "console", "window", "document", "Math", "JSON", "Object", "Array", "String",
+        "Number", "Boolean", "Date", "Promise", "Error", "RegExp", "Map", "Set",
+        "process", "globalThis", "undefined", "null", "true", "false", "NaN", "Infinity",
+        "parseInt", "parseFloat", "isNaN", "fetch", "setTimeout", "setInterval",
+    }
+    declared: set[str] = set()
+    for m in re.finditer(r"\b(?:const|let|var)\s+([A-Za-z_$]\w*)", code):
+        declared.add(m.group(1))
+    for m in re.finditer(r"\bfunction\s+([A-Za-z_$]\w*)\s*\(([^)]*)\)", code):
+        declared.add(m.group(1))
+        for param in m.group(2).split(","):
+            pname = param.strip().split("=")[0].split(":")[0].strip()
+            if pname and re.match(r"^[A-Za-z_$]\w*$", pname):
+                declared.add(pname)
+    for m in re.finditer(r"\bimport\s+(?:(?:\*\s+as\s+)?([A-Za-z_$]\w*)|\{([^}]+)\})", code):
+        if m.group(1):
+            declared.add(m.group(1))
+        if m.group(2):
+            for spec in m.group(2).split(","):
+                alias = spec.strip().split(" as ")[-1].strip()
+                if alias:
+                    declared.add(alias)
+    for m in re.finditer(r"\b([A-Za-z_$]\w*)\s*=>", code):
+        declared.add(m.group(1))
+
+    for line_no, line in enumerate(lines, start=1):
+        stripped = line.strip()
+        if stripped.startswith(("//", "*")):
+            continue
+        for call in re.finditer(r"\bconsole\.(?:log|warn|error|info)\s*\(\s*([A-Za-z_$]\w*)\s*\)", line):
+            ident = call.group(1)
+            if ident not in declared and ident not in js_globals:
+                col_no = call.start(1) + 1
+                issues.append(
+                    CodeIssue(
+                        id=f"JS-UNDEF-{line_no}",
+                        title=f"Undefined variable '{ident}'",
+                        category="Bug",
+                        severity="Critical",
+                        line_number=line_no,
+                        column_number=col_no,
+                        rule_id="JS_NO_UNDEF",
+                        tool=f"{language} Static Rules",
+                        description=f"Identifier '{ident}' is passed to console output without being declared in this scope.",
+                        impact="Throws a ReferenceError at runtime.",
+                        recommendation=f"Declare '{ident}' before using it, or reference an existing variable.",
+                        confidence="High",
+                        verification="Confirmed static analysis",
+                    )
+                )
+
     return issues, AnalyzerStatus(
         name=f"{language} Static Rules",
         executed=True,

@@ -504,6 +504,34 @@ def run_c_cpp_analyzer(code: str, is_cpp: bool = False) -> Tuple[List[CodeIssue]
                 )
             )
 
+    if is_cpp:
+        has_using_std = bool(re.search(r"\busing\s+namespace\s+std\s*;", code))
+        std_symbols = re.compile(r"(?<!::)\b(cout|cin|cerr|clog|endl)\b")
+        if not has_using_std:
+            for line_no, line in enumerate(code.splitlines(), start=1):
+                s = line.strip()
+                if s.startswith(("//", "/*", "*", "#")):
+                    continue
+                m = std_symbols.search(line)
+                if m and f"std::{m.group(1)}" not in line:
+                    issues.append(
+                        CodeIssue(
+                            id=f"CPP-STD-{line_no}",
+                            title=f"Unqualified identifier '{m.group(1)}' (missing std::)",
+                            category="Bug",
+                            severity="Critical",
+                            line_number=line_no,
+                            column_number=m.start(1) + 1,
+                            rule_id="CPP_MISSING_STD",
+                            tool="C++ Static Rules",
+                            description=f"'{m.group(1)}' belongs to the std namespace, which is not imported in this file.",
+                            impact="Fails to compile with 'was not declared in this scope'.",
+                            recommendation=f"Use 'std::{m.group(1)}' (recommended) or add 'using namespace std;'.",
+                            confidence="High",
+                            verification="Confirmed static analysis",
+                        )
+                    )
+
     statuses.append(
         AnalyzerStatus(
             name=f"{lang} Static Rules",
@@ -822,14 +850,103 @@ def run_xml_analyzer(code: str) -> Tuple[List[CodeIssue], List[AnalyzerStatus]]:
         ]
 
 
+def run_sql_analyzer(code: str) -> Tuple[List[CodeIssue], List[AnalyzerStatus]]:
+    """Lightweight SQL syntax and safety check (no database execution)."""
+    issues: List[CodeIssue] = []
+    idx = 1
+    upper = code.upper()
+    if code.count("'") % 2 != 0:
+        issues.append(
+            CodeIssue(
+                id=f"SQL-{idx:03d}",
+                title="Unclosed single quote in SQL query",
+                category="Syntax Error",
+                severity="Critical",
+                line_number=1,
+                rule_id="SQL_UNCLOSED_QUOTE",
+                tool="SQL Static Rules",
+                description="Found an odd number of single-quote characters in the SQL statement.",
+                impact="Causes a SQL syntax error when executed.",
+                recommendation="Close the string literal with a matching single quote.",
+                confidence="High",
+                verification="Confirmed static analysis",
+            )
+        )
+        idx += 1
+    if re.search(r"\bDELETE\s+FROM\s+\w+\s*;?\s*$", upper) and "WHERE" not in upper:
+        issues.append(
+            CodeIssue(
+                id=f"SQL-{idx:03d}",
+                title="DELETE statement missing WHERE clause",
+                category="Security",
+                severity="High",
+                line_number=1,
+                rule_id="SQL_UNBOUNDED_DELETE",
+                tool="SQL Static Rules",
+                description="DELETE FROM without a WHERE clause deletes every row in the table.",
+                impact="Unintended total data loss.",
+                recommendation="Add a restrictive WHERE clause before running DELETE.",
+                confidence="High",
+                verification="Confirmed static analysis",
+            )
+        )
+        idx += 1
+    if re.search(r"\bUPDATE\s+\w+\s+SET\b", upper) and "WHERE" not in upper:
+        issues.append(
+            CodeIssue(
+                id=f"SQL-{idx:03d}",
+                title="UPDATE statement missing WHERE clause",
+                category="Bug",
+                severity="High",
+                line_number=1,
+                rule_id="SQL_UNBOUNDED_UPDATE",
+                tool="SQL Static Rules",
+                description="UPDATE without a WHERE clause modifies every row in the table.",
+                impact="May corrupt unintended records.",
+                recommendation="Add a WHERE clause to scope the update.",
+                confidence="High",
+                verification="Confirmed static analysis",
+            )
+        )
+        idx += 1
+    if re.search(r"\bSELECT\s+\*\s+FROM\b", upper):
+        issues.append(
+            CodeIssue(
+                id=f"SQL-{idx:03d}",
+                title="Avoid SELECT * in production queries",
+                category="Performance",
+                severity="Low",
+                line_number=1,
+                rule_id="SQL_SELECT_STAR",
+                tool="SQL Static Rules",
+                description="SELECT * fetches all columns even when only a subset is needed.",
+                impact="Increases I/O, network payload, and fragility if table schemas change.",
+                recommendation="Explicitly list required column names.",
+                confidence="Medium",
+                verification="Confirmed static analysis",
+            )
+        )
+
+    return issues, [
+        AnalyzerStatus(
+            name="SQL Static Rules",
+            executed=True,
+            status="executed",
+            message=f"SQL static check completed with {len(issues)} finding(s).",
+            findings_count=len(issues),
+        )
+    ]
+
+
 def run_generic_syntax_tool(code: str, language: str) -> Tuple[List[CodeIssue], List[AnalyzerStatus]]:
-    """Run safe syntax-only CLI checks when installed (php -l, bash -n, ruby -c, go vet) plus brace checks."""
+    """Run safe syntax-only CLI checks when installed (php -l, bash -n, ruby -c) plus brace checks."""
     issues: List[CodeIssue] = []
     statuses: List[AnalyzerStatus] = []
 
     cmd_map = {
         "PHP": ("php", ["-l"], ".php"),
         "Shell": ("bash", ["-n"], ".sh"),
+        "Bash": ("bash", ["-n"], ".sh"),
         "Ruby": ("ruby", ["-c"], ".rb"),
     }
 

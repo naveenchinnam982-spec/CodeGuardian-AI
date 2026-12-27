@@ -451,13 +451,31 @@ export function AnalyzePage({ defaultMode = 'complete' }: { defaultMode?: Analys
         <p className="text-sm text-slate-400">Find errors. Fix code. Build better software.</p>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex h-8 min-w-[100px] items-center justify-center rounded-md border border-slate-800 bg-[#111722] px-2.5 text-xs text-slate-300">
-            {displayedLanguage ? (
-              <span className="truncate font-medium">{displayedLanguage}</span>
-            ) : (
-              <span className="text-slate-500">Auto-detect</span>
-            )}
-          </div>
+          <select
+            value={manualLanguage}
+            onChange={(e) => {
+              const lang = e.target.value;
+              setManualLanguage(lang);
+              if (lang && MONACO_LANGUAGE_MAP[lang]) {
+                editorRef.current?.setLanguage(MONACO_LANGUAGE_MAP[lang]);
+              } else if (!lang && localDet?.monacoLanguage) {
+                editorRef.current?.setLanguage(localDet.monacoLanguage);
+              }
+            }}
+            className="cg-input h-8 w-auto min-w-[140px] py-1 text-xs"
+            aria-label="Programming language"
+          >
+            <option value="">
+              {displayedLanguage && !manualLanguage
+                ? `Auto: ${displayedLanguage}`
+                : 'Auto Detect'}
+            </option>
+            {SUPPORTED_LANGUAGES.map((l) => (
+              <option key={l} value={l}>
+                {l}
+              </option>
+            ))}
+          </select>
 
           <input ref={fileInputRef} type="file" onChange={handleUpload} className="hidden" />
           <button type="button" onClick={() => fileInputRef.current?.click()} className="cg-btn-secondary h-8 text-xs">

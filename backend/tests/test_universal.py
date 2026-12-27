@@ -69,6 +69,15 @@ class _MockFixAIProvider(AIProvider):
         ("JSX", "import React from 'react';\nexport function Card() {\n  return (<div className=\"box\">Hello</div>);\n}\n"),
         ("TSX", "import React, { useState } from 'react';\ninterface CardProps { title: string; }\nexport const Card: React.FC<CardProps> = ({ title }) => {\n  const [open] = useState<boolean>(false);\n  return <div className=\"box\">{title}</div>;\n};\n"),
         ("Vue", '<template><div>{{ msg }}</div></template>\n<script setup lang="ts">\nconst msg = "hi";\n</script>\n<style>.x { color: red; }</style>\n'),
+        ("SCSS", "$primary: #3b82f6;\n@mixin flex { display: flex; }\n.btn { @include flex; &:hover { color: $primary; } }\n"),
+        ("Angular TypeScript", "import { Component } from '@angular/core';\n@Component({ selector: 'app-root', template: '<h1>Hi</h1>' })\nexport class AppComponent {}\n"),
+        ("Bash", '#!/bin/bash\nlocal name="world"\nif [[ -n "$name" ]]; then\n  echo "$name"\nfi\n'),
+        ("PowerShell", '$items = Get-ChildItem -Path "."\nWrite-Host $items\n'),
+        ("R", 'library(ggplot2)\ndf <- data.frame(x = c(1, 2, 3))\n'),
+        ("Scala", 'object Main {\n  def main(args: Array[String]): Unit = {\n    println("Hello")\n  }\n}\n'),
+        ("Perl", 'use strict;\nuse warnings;\nmy $x = 1;\nprint "$x\\n";\n'),
+        ("Lua", 'local function greet(name)\n  print(name)\nend\n'),
+        ("MATLAB", 'x = linspace(0, 10, 50);\ndisp(x);\n'),
     ],
 )
 def test_auto_detect_all_25_languages(client, expected_lang, snippet):
@@ -295,3 +304,45 @@ def test_multi_language_cpp_and_typescript_static(client):
     assert r_ts.status_code == 200
     assert r_ts.json()["language"] == "TypeScript"
     assert len(r_ts.json()["result"]["security_issues"]) >= 1
+
+
+def test_exact_7_prompt_snippets_detection_and_errors(client):
+    # 1. Python
+    r_py = client.post("/api/analyze/static", json={"code": "num = 5\nprint(nu)\n"})
+    assert r_py.json()["language"] == "Python"
+    assert any("nu" in b["description"] for b in r_py.json()["result"]["bugs"])
+
+    # 2. JavaScript (undefined y inside console.log)
+    r_js = client.post("/api/analyze/static", json={"code": "const x = 10;\nconsole.log(y);\n"})
+    assert r_js.json()["language"] == "JavaScript"
+    assert any("y" in b["title"] for b in r_js.json()["result"]["bugs"])
+
+    # 3. Java (missing semicolon)
+    r_java = client.post("/api/analyze/static", json={"code": 'public class Main {\n    public static void main(String[] args) {\n        System.out.println("Hello")\n    }\n}\n'})
+    assert r_java.json()["language"] == "Java"
+    assert len(r_java.json()["result"]["syntax_errors"]) >= 1
+
+    # 4. C (missing semicolon)
+    r_c = client.post("/api/analyze/static", json={"code": '#include <stdio.h>\nint main() {\n    printf("Hello")\n    return 0;\n}\n'})
+    assert r_c.json()["language"] == "C"
+    assert len(r_c.json()["result"]["syntax_errors"]) >= 1
+
+    # 5. C++ (unqualified cout without std::)
+    r_cpp = client.post("/api/analyze/static", json={"code": '#include <iostream>\nint main() {\n    cout << "Hello";\n    return 0;\n}\n'})
+    assert r_cpp.json()["language"] == "C++"
+    assert any("cout" in b["title"] for b in r_cpp.json()["result"]["bugs"])
+
+    # 6. HTML (unclosed <title> and <h1>)
+    r_html = client.post("/api/analyze/static", json={"code": "<html>\n<head><title>Test</head>\n<body><h1>Hello</body>\n</html>\n"})
+    assert r_html.json()["language"] == "HTML"
+    assert len(r_html.json()["result"]["syntax_errors"]) >= 2
+
+    # 7. CSS (missing semicolon)
+    r_css = client.post("/api/analyze/static", json={"code": ".container {\n  color: red\n  background: white;\n}\n"})
+    assert r_css.json()["language"] == "CSS"
+    assert len(r_css.json()["result"]["syntax_errors"]) >= 1
+
+    # 8. SQL (unbounded DELETE)
+    r_sql = client.post("/api/analyze/static", json={"code": "DELETE FROM users;"})
+    assert r_sql.json()["language"] == "SQL"
+    assert len(r_sql.json()["result"]["security_issues"]) >= 1

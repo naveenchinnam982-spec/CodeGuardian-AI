@@ -229,6 +229,7 @@ Instructions: {MODE_INSTRUCTIONS[mode]}
 
 Rules:
 - Respond ONLY with a single valid JSON object matching the schema below. Do NOT wrap in markdown fences.
+- The target language is STRICTLY {language}. NEVER convert to Python or apply Python syntax rules to {language} code!
 - Do NOT invent compiler errors, line numbers, or missing functions.
 - Do NOT claim valid code is invalid. Do NOT unnecessarily rewrite working code.
 - Do NOT claim code is 100% error-free or completely secure even if no issues are found.
