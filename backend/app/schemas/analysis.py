@@ -43,7 +43,9 @@ class CodeIssue(BaseModel):
     category: IssueCategory
     severity: SeverityLevel
     line_number: Optional[int] = Field(default=None, ge=1)
+    column_number: Optional[int] = Field(default=None, ge=1)
     end_line_number: Optional[int] = Field(default=None, ge=1)
+    code_snippet: Optional[str] = Field(default=None, max_length=500)
     file_path: Optional[str] = Field(default=None, max_length=500)
     rule_id: Optional[str] = Field(default=None, max_length=100)
     tool: Optional[str] = Field(default=None, max_length=64)
@@ -91,6 +93,7 @@ class VerificationResult(BaseModel):
     new_issues: List[CodeIssue] = Field(default_factory=list)
     static_analyzers: List[AnalyzerStatus] = Field(default_factory=list)
     status: Literal["improved", "no_change", "regressed", "no_static_issues"]
+    validation_label: Optional[str] = None
     summary: str
     ai_status: Literal["completed", "not_configured", "failed", "skipped"] = "skipped"
     disclaimer: str = (
@@ -114,6 +117,7 @@ class AnalysisResult(BaseModel):
     suggestions: List[CodeIssue] = Field(default_factory=list)
     corrected_code: Optional[str] = None
     change_summary: List[str] = Field(default_factory=list)
+    validation: Optional[VerificationResult] = None
     explanation: Optional[ExplanationResult] = None
     static_analyzers: List[AnalyzerStatus] = Field(default_factory=list)
     ai_status: Literal["completed", "not_configured", "failed", "skipped"] = "not_configured"

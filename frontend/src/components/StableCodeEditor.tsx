@@ -6,7 +6,7 @@ export interface StableCodeEditorHandle {
   getValue: () => string;
   setValue: (nextCode: string, preserveUndo?: boolean) => void;
   setLanguage: (monacoLanguage: string) => void;
-  revealLine: (line: number) => void;
+  revealLine: (line: number, column?: number) => void;
   focus: () => void;
   format: () => void;
   clear: () => void;
@@ -189,11 +189,11 @@ const StableCodeEditorInner = forwardRef<StableCodeEditorHandle, StableCodeEdito
             monaco.editor.setModelLanguage(model, monacoLanguage);
           }
         },
-        revealLine: (line: number) => {
+        revealLine: (line: number, column = 1) => {
           const editor = editorRef.current;
           if (!editor) return;
           editor.revealLineInCenter(line);
-          editor.setPosition({ lineNumber: line, column: 1 });
+          editor.setPosition({ lineNumber: line, column: Math.max(1, column) });
           editor.focus();
         },
         focus: () => editorRef.current?.focus(),

@@ -35,7 +35,9 @@ export interface CodeIssue {
   category: IssueCategory;
   severity: SeverityLevel;
   line_number?: number | null;
+  column_number?: number | null;
   end_line_number?: number | null;
+  code_snippet?: string | null;
   file_path?: string | null;
   rule_id?: string | null;
   tool?: string | null;
@@ -83,6 +85,7 @@ export interface VerificationResult {
   new_issues: CodeIssue[];
   static_analyzers: AnalyzerStatus[];
   status: 'improved' | 'no_change' | 'regressed' | 'no_static_issues';
+  validation_label?: string | null;
   summary: string;
   ai_status: 'completed' | 'not_configured' | 'failed' | 'skipped';
   disclaimer: string;
@@ -115,6 +118,7 @@ export interface AnalysisResult {
   suggestions: CodeIssue[];
   corrected_code?: string | null;
   change_summary: string[];
+  validation?: VerificationResult | null;
   explanation?: ExplanationResult | null;
   static_analyzers: AnalyzerStatus[];
   ai_status: 'completed' | 'not_configured' | 'failed' | 'skipped';

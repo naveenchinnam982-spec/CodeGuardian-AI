@@ -220,41 +220,72 @@ export function AnalyzePage({ defaultMode = 'complete' }: { defaultMode?: Analys
     ];
   }, [analysis]);
 
-  const handleGenerateFix = useCallback(async () => {
-    const currentCode = editorRef.current?.getValue() ?? '';
-    if (!currentCode.trim()) return;
-    setFixing(true);
-    setError(null);
-    try {
-      const fixRes = await api.fixCode({
-        code: currentCode,
-        language: manualLanguage || (analysis?.language !== 'Unknown' ? analysis?.language : localDet?.language),
-        filename: filename.trim() || undefined,
-        issues: collectAllIssues(),
-      });
-      if (fixRes.ai_status !== 'completed' || !fixRes.corrected_code) {
-        setError(fixRes.ai_error || 'Configure GEMINI_API_KEY on the backend to generate corrected code.');
-        return;
-      }
-      setOriginalSnapshot(currentCode);
-      setDiffOriginal(currentCode);
-      if (analysis) {
-        setAnalysis({
-          ...analysis,
-          result: {
-            ...analysis.result,
-            corrected_code: fixRes.corrected_code,
-            change_summary: fixRes.change_summary,
-          },
+  const handleGenerateFix = useCallback(
+    async (targetIssue?: CodeIssue) => {
+      const currentCode = editorRef.current?.getValue() ?? '';
+      if (!currentCode.trim()) return;
+      setFixing(true);
+      setError(null);
+      try {
+        const fixRes = await api.fixCode({
+          code: currentCode,
+          language: manualLanguage || (analysis?.language !== 'Unknown' ? analysis?.language : localDet?.language),
+          filename: filename.trim() || undefined,
+          issues: collectAllIssues(),
+          target_issue_id: targetIssue?.id,
         });
+        if (fixRes.ai_status !== 'completed' || !fixRes.corrected_code) {
+          setError(fixRes.ai_error || 'Configure GEMINI_API_KEY on the backend to generate corrected code.');
+          return;
+        }
+        setOriginalSnapshot(currentCode);
+        setDiffOriginal(currentCode);
+        if (analysis) {
+          setAnalysis({
+            ...analysis,
+            result: {
+              ...analysis.result,
+              corrected_code: fixRes.corrected_code,
+              change_summary: fixRes.change_summary,
+              validation: fixRes.validation_status
+                ? {
+                    original_language: fixRes.language,
+                    fixed_language: fixRes.language,
+                    issues_before: collectAllIssues().length,
+                    issues_after: Math.max(0, collectAllIssues().length - (fixRes.issues_fixed_count || 0)),
+                    fixed_issues: [],
+                    remaining_issues: [],
+                    new_issues: [],
+                    static_analyzers: [],
+                    status:
+                      fixRes.validation_status === 'improved' || fixRes.validation_status === 'no_static_issues'
+                        ? fixRes.validation_status
+                        : fixRes.validation_status === 'regressed'
+                          ? 'regressed'
+                          : 'no_change',
+                    validation_label:
+                      fixRes.validation_status === 'improved' || fixRes.validation_status === 'no_static_issues'
+                        ? 'Fixed and validated'
+                        : fixRes.validation_status === 'regressed'
+                          ? 'Needs manual review'
+                          : 'Fixed but not validated',
+                    summary: fixRes.validation_summary || 'Static validation completed.',
+                    ai_status: 'skipped',
+                    disclaimer: 'Automated validation reflects available static checks only.',
+                  }
+                : analysis.result.validation,
+            },
+          });
+        }
+        setFixApplied(false);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to generate corrected code.');
+      } finally {
+        setFixing(false);
       }
-      setFixApplied(false);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to generate corrected code.');
-    } finally {
-      setFixing(false);
-    }
-  }, [analysis, localDet, manualLanguage, filename, collectAllIssues]);
+    },
+    [analysis, localDet, manualLanguage, filename, collectAllIssues]
+  );
 
   const handleApplyFix = useCallback((fixedCode: string) => {
     const current = editorRef.current?.getValue() ?? '';
@@ -384,8 +415,8 @@ export function AnalyzePage({ defaultMode = 'complete' }: { defaultMode?: Analys
     setZipSummary(null);
   }, []);
 
-  const handleJumpToLine = useCallback((line: number) => {
-    editorRef.current?.revealLine(line);
+  const handleJumpToLine = useCallback((line: number, column?: number) => {
+    editorRef.current?.revealLine(line, column);
   }, []);
 
   const handleOpenDiff = useCallback(() => {
@@ -471,7 +502,7 @@ export function AnalyzePage({ defaultMode = 'complete' }: { defaultMode?: Analys
             ) : (
               <Wrench className="h-3.5 w-3.5" />
             )}
-            Analyze &amp; Fix
+            FIX ALL ERRORS
           </button>
 
           <button
@@ -668,7 +699,8 @@ export function AnalyzePage({ defaultMode = 'complete' }: { defaultMode?: Analys
                 onRestoreOriginal={handleRestoreOriginal}
                 onDownloadCorrected={handleDownloadCorrected}
                 onVerifyFix={handleVerifyFix}
-                onFixAll={handleGenerateFix}
+                onFixAll={() => handleGenerateFix()}
+                onFixIssue={(iss) => handleGenerateFix(iss)}
               />
             ) : null}
           </div>

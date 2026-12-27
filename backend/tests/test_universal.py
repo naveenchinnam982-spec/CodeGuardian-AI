@@ -253,3 +253,45 @@ def test_upload_alias_auto_detects_content(client):
     data = resp.json()
     assert data["language"] == "Python"
     assert data["detection"]["recognized"] is True
+
+
+def test_python_multiple_undefined_names_exact_location(client):
+    code = 'num = 5\nprint(nu)\nprit("Hello")\n'
+    resp = client.post("/api/analyze/static", json={"code": code, "filename": "demo.py"})
+    assert resp.status_code == 200
+    res = resp.json()["result"]
+    assert res["language"] == "Python"
+    bugs = res["bugs"]
+    assert len(bugs) == 2
+    by_line = {b["line_number"]: b for b in bugs}
+    assert 2 in by_line and 3 in by_line
+    assert "nu" in by_line[2]["description"]
+    assert by_line[2]["column_number"] == 7
+    assert by_line[2]["code_snippet"] == "print(nu)"
+    assert by_line[2]["file_path"] == "demo.py"
+    assert "prit" in by_line[3]["description"]
+    assert by_line[3]["column_number"] == 1
+    assert by_line[3]["code_snippet"] == 'prit("Hello")'
+
+
+def test_valid_python_has_zero_errors(client):
+    code = 'num = 5\nprint(num)\nprint("Hello")\n'
+    resp = client.post("/api/analyze/static", json={"code": code})
+    assert resp.status_code == 200
+    res = resp.json()["result"]
+    assert res["syntax_errors"] == []
+    assert res["bugs"] == []
+
+
+def test_multi_language_cpp_and_typescript_static(client):
+    cpp = '#include <iostream>\nint main() {\n    std::cout << "hi"\n    return 0;\n}\n'
+    r_cpp = client.post("/api/analyze/static", json={"code": cpp})
+    assert r_cpp.status_code == 200
+    assert r_cpp.json()["language"] == "C++"
+    assert len(r_cpp.json()["result"]["syntax_errors"]) >= 1
+
+    ts = "interface User { id: number; }\nfunction render(el: HTMLElement, h: string) { el.innerHTML = h; }\n"
+    r_ts = client.post("/api/analyze/static", json={"code": ts})
+    assert r_ts.status_code == 200
+    assert r_ts.json()["language"] == "TypeScript"
+    assert len(r_ts.json()["result"]["security_issues"]) >= 1

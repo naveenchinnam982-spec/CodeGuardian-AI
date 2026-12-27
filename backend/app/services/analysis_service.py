@@ -237,7 +237,31 @@ def execute_code_analysis(
                 ai_error = "AI analysis failed due to an unexpected upstream error. Please retry."
 
     merged_issues = deduplicate_issues(static_issues + ai_issues)
+    # Attach exact file_path and original problematic source line (never invent line/column numbers)
+    src_lines = code.splitlines()
+    for iss in merged_issues:
+        if not iss.file_path and filename:
+            iss.file_path = filename
+        if not iss.code_snippet and iss.line_number and 1 <= iss.line_number <= len(src_lines):
+            iss.code_snippet = src_lines[iss.line_number - 1].rstrip()[:300]
+
     buckets = _split_by_category(merged_issues)
+
+    # Auto-validate corrected_code safely (static/syntax checks only — ZERO code execution)
+    validation: Optional[VerificationResult] = None
+    if corrected_code and corrected_code.strip():
+        try:
+            scored_before = [i for i in merged_issues if i.category != "Suggestion"]
+            validation = verify_fixed_code(
+                original_code=code,
+                corrected_code=corrected_code,
+                filename=filename,
+                language=effective_lang,
+                original_issues=scored_before,
+                use_ai=False,
+            )
+        except Exception:
+            validation = None
 
     scored_issues = [i for i in merged_issues if i.category != "Suggestion"]
     static_score, static_risk = compute_score_and_risk(scored_issues)
@@ -280,6 +304,7 @@ def execute_code_analysis(
         suggestions=buckets["suggestions"],
         corrected_code=corrected_code,
         change_summary=change_summary,
+        validation=validation,
         explanation=explanation,
         static_analyzers=static_statuses,
         ai_status=ai_status,
@@ -334,17 +359,33 @@ def verify_fixed_code(
     remaining_issues = [iss for sig, iss in after_map.items() if sig in before_map]
     new_issues = [iss for sig, iss in after_map.items() if sig not in before_map]
 
-    if len(after_issues) == 0 and len(before_issues) == 0:
+    ran_any_static = any(s.executed for s in after_res.static_analyzers)
+    if not ran_any_static:
+        status = "no_static_issues" if len(after_issues) == 0 else "no_change"
+        validation_label = "Fixed but not validated"
+        summary = (
+            f"No native static validator executed for {fix_lang}. "
+            "Review the proposed changes manually before applying."
+        )
+    elif len(after_issues) == 0 and len(before_issues) == 0:
         status = "no_static_issues"
+        validation_label = "Fixed and validated"
         summary = "No issues reported in either original or corrected code by the checks that ran."
+    elif len(after_issues) == 0 and len(fixed_issues) > 0:
+        status = "improved"
+        validation_label = "Fixed and validated"
+        summary = f"Resolved all {len(fixed_issues)} detected issue(s) with no new issues found by static validation."
     elif len(after_issues) < len(before_issues) and len(new_issues) == 0:
         status = "improved"
-        summary = f"Resolved {len(fixed_issues)} issue(s); {len(remaining_issues)} remaining. No new issues detected by available checks."
+        validation_label = "Still unresolved"
+        summary = f"Resolved {len(fixed_issues)} issue(s); {len(remaining_issues)} still unresolved."
     elif len(after_issues) > len(before_issues) or len(new_issues) > len(fixed_issues):
         status = "regressed"
+        validation_label = "Needs manual review"
         summary = f"Warning: {len(new_issues)} new issue(s) appeared after the fix ({len(fixed_issues)} resolved)."
     else:
         status = "no_change" if len(fixed_issues) == 0 else "improved"
+        validation_label = "Needs manual review" if len(new_issues) > 0 else "Still unresolved"
         summary = f"Resolved {len(fixed_issues)} issue(s), {len(remaining_issues)} remaining, {len(new_issues)} new."
 
     return VerificationResult(
@@ -357,6 +398,7 @@ def verify_fixed_code(
         new_issues=new_issues,
         static_analyzers=after_res.static_analyzers,
         status=status,
+        validation_label=validation_label,
         summary=summary,
         ai_status=after_res.ai_status,
     )

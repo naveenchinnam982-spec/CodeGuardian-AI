@@ -72,27 +72,30 @@ describe('CodeGuardian AI Simplified Analyzer & Auto Fix', () => {
     expect(java?.monacoLanguage).toBe('java');
   });
 
-  it('renders simplified ResultsPanel with Analysis Results, Corrected Code, Apply Fix, Restore Original, and jump-to-line', async () => {
+  it('renders simplified ResultsPanel with All Issues, Errors, Warnings, Fixed Code, line/col jump, and Apply/Restore', async () => {
     const sample: AnalysisResult = {
-      summary: 'Misspelled string literal instead of variable.',
+      summary: 'Two undefined names detected.',
       language: 'Python',
-      quality_score: 80,
-      risk_level: 'Low',
+      quality_score: 56,
+      risk_level: 'Critical',
       total_issues: 1,
       syntax_errors: [],
       bugs: [
         {
-          id: 'ERR-001',
-          title: 'Prints literal "nu" instead of variable num',
+          id: 'RUFF-001',
+          title: '[F821] Undefined name `nu`',
           category: 'Bug',
-          severity: 'Medium',
+          severity: 'Critical',
           line_number: 2,
-          tool: 'Gemini AI',
-          description: 'Likely intended to print the assigned variable num.',
-          impact: 'Prints wrong output.',
-          recommendation: 'Replace print("nu") with print(num).',
+          column_number: 7,
+          code_snippet: 'print(nu)',
+          file_path: 'demo.py',
+          tool: 'Ruff',
+          description: 'Undefined name `nu`.',
+          impact: 'Raises NameError at runtime.',
+          recommendation: 'Replace nu with num.',
           confidence: 'High',
-          verification: 'AI identified',
+          verification: 'Confirmed static analysis',
         },
       ],
       security_issues: [],
@@ -100,16 +103,32 @@ describe('CodeGuardian AI Simplified Analyzer & Auto Fix', () => {
       quality_issues: [],
       suggestions: [],
       corrected_code: 'num = 5\nprint(num)\n',
-      change_summary: ['Printed variable num instead of literal "nu".'],
+      change_summary: ['Replaced undefined nu with num.'],
+      validation: {
+        original_language: 'Python',
+        fixed_language: 'Python',
+        issues_before: 1,
+        issues_after: 0,
+        fixed_issues: [],
+        remaining_issues: [],
+        new_issues: [],
+        static_analyzers: [],
+        status: 'improved',
+        validation_label: 'Fixed and validated',
+        summary: 'Resolved all detected issues.',
+        ai_status: 'skipped',
+        disclaimer: 'Static checks only.',
+      },
       static_analyzers: [],
       ai_status: 'completed',
-      ai_model: 'gemini-2.5-flash',
+      ai_model: 'gemini-test',
       disclaimer: 'AI findings require review.',
     };
 
     const jumpSpy = vi.fn();
     const applySpy = vi.fn();
     const restoreSpy = vi.fn();
+    const fixIssueSpy = vi.fn();
 
     render(
       <ResultsPanel
@@ -119,24 +138,34 @@ describe('CodeGuardian AI Simplified Analyzer & Auto Fix', () => {
         onOpenDiff={() => {}}
         onApplyFix={applySpy}
         onRestoreOriginal={restoreSpy}
+        onFixIssue={fixIssueSpy}
         onDownloadCorrected={() => {}}
       />
     );
 
-    expect(screen.getByText('Python')).toBeInTheDocument();
-    expect(screen.getByText('1 issue found')).toBeInTheDocument();
-    expect(screen.getByText('Fix ready')).toBeInTheDocument();
-    expect(screen.getByText('Analysis Results')).toBeInTheDocument();
-    expect(screen.getByText('Corrected Code')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /All Issues/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Errors/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Warnings/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Fixed Code' })).toBeInTheDocument();
+    expect(screen.getByText('Fixed and validated')).toBeInTheDocument();
 
-    screen.getByText('Prints literal "nu" instead of variable num').click();
-    expect(jumpSpy).toHaveBeenCalledWith(2);
-
-    screen.getByRole('button', { name: /Apply Fix/i }).click();
+    screen.getByRole('button', { name: /Apply All Fixes/i }).click();
     expect(applySpy).toHaveBeenCalledWith('num = 5\nprint(num)\n');
 
-    screen.getByRole('button', { name: /Restore Original/i }).click();
+    screen.getByRole('button', { name: /Restore Original Code/i }).click();
     expect(restoreSpy).toHaveBeenCalledTimes(1);
+
+    await waitFor(() => {
+      screen.getByRole('button', { name: /All Issues/i }).click();
+    });
+    const title = await screen.findByText('[F821] Undefined name `nu`');
+    expect(screen.getByText('Line 2, Col 7')).toBeInTheDocument();
+    expect(screen.getByText('print(nu)')).toBeInTheDocument();
+    title.click();
+    expect(jumpSpy).toHaveBeenCalledWith(2, 7);
+
+    screen.getByRole('button', { name: /Fix This Error/i }).click();
+    expect(fixIssueSpy).toHaveBeenCalledTimes(1);
   });
 
   it('gives clear diagnostics for HTML responses, 404, 429, and 503 instead of generic errors', async () => {
