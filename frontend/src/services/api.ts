@@ -17,7 +17,14 @@ import type {
   ZipUploadResponse,
 } from '../types/api';
 
-const BASE = (import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/+$/, '');
+function normalizeApiBase(raw: string | undefined): string {
+  const cleaned = (raw || '').trim().replace(/\/+$/, '');
+  // Guard against accidentally configuring VITE_API_BASE_URL with a trailing /api
+  return cleaned.replace(/\/api$/i, '');
+}
+
+export const API_BASE_URL = normalizeApiBase(import.meta.env.VITE_API_BASE_URL);
+export const IS_API_CONFIGURED = Boolean(API_BASE_URL) || Boolean(import.meta.env.DEV);
 
 export class ApiError extends Error {
   status: number;
@@ -29,7 +36,44 @@ export class ApiError extends Error {
 
 const DEFAULT_TIMEOUT_MS = 65_000;
 
+function formatHttpError(status: number, path: string, serverDetail?: string): string {
+  if (serverDetail) {
+    if (status === 404 && serverDetail.toLowerCase() === 'not found') {
+      return `API endpoint not found (${status}): ${API_BASE_URL || window.location.origin}${path}. Verify VITE_API_BASE_URL points to your FastAPI backend.`;
+    }
+    return serverDetail;
+  }
+  switch (status) {
+    case 400:
+    case 422:
+      return 'Invalid API request. Please verify your source code input and try again.';
+    case 401:
+    case 403:
+      return 'Backend rejected authentication or access. Verify GEMINI_API_KEY and CORS settings on the server.';
+    case 404:
+      return `API endpoint not found (404): ${API_BASE_URL || window.location.origin}${path}. Verify VITE_API_BASE_URL is set to your FastAPI backend URL in Netlify and redeploy.`;
+    case 408:
+    case 504:
+      return 'Request timed out waiting for the backend server. Please retry in a moment.';
+    case 429:
+      return 'Rate limit or Gemini API quota exceeded. Please wait a moment and retry.';
+    case 502:
+      return 'AI service error: invalid or failed response from Gemini. Please retry.';
+    case 503:
+      return 'Backend or Gemini AI service is currently unavailable or not configured.';
+    default:
+      return `Server request failed (HTTP ${status}).`;
+  }
+}
+
 async function request<T>(path: string, init?: RequestInit, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<T> {
+  if (import.meta.env.PROD && !API_BASE_URL) {
+    throw new ApiError(
+      'Backend API URL is not configured. In Netlify, set VITE_API_BASE_URL to your deployed Render FastAPI URL (no trailing slash), then trigger a new deploy.',
+      0
+    );
+  }
+
   const timeoutController = new AbortController();
   const externalSignal = init?.signal;
   let timedOut = false;
@@ -48,8 +92,10 @@ async function request<T>(path: string, init?: RequestInit, timeoutMs = DEFAULT_
     externalSignal.addEventListener('abort', onExternalAbort, { once: true });
   }
 
+  const fullUrl = `${API_BASE_URL}${path}`;
+
   try {
-    const res = await fetch(`${BASE}${path}`, {
+    const res = await fetch(fullUrl, {
       ...init,
       signal: timeoutController.signal,
       headers: {
@@ -58,25 +104,42 @@ async function request<T>(path: string, init?: RequestInit, timeoutMs = DEFAULT_
       },
     });
 
+    const contentType = (res.headers.get('content-type') || '').toLowerCase();
+
     if (!res.ok) {
-      let detail = `Request failed (${res.status})`;
-      try {
-        const errBody = await res.json();
-        if (errBody?.detail) detail = String(errBody.detail);
-      } catch {
-        detail = res.statusText || detail;
+      let serverDetail: string | undefined;
+      if (contentType.includes('application/json')) {
+        try {
+          const errBody = await res.json();
+          if (errBody?.detail) serverDetail = String(errBody.detail);
+        } catch {
+          // ignore malformed error JSON
+        }
       }
-      throw new ApiError(detail, res.status);
+      throw new ApiError(formatHttpError(res.status, path, serverDetail), res.status);
     }
+
+    if (!contentType.includes('application/json')) {
+      throw new ApiError(
+        `Received non-JSON response from ${fullUrl}. This usually means VITE_API_BASE_URL is pointing to the frontend host instead of the FastAPI backend.`,
+        502
+      );
+    }
+
     return (await res.json()) as T;
   } catch (err) {
+    if (err instanceof ApiError) throw err;
+    if ((err as Error)?.name === 'AbortError' && !timedOut) throw err;
     if (timedOut) {
       throw new ApiError(
-        'Request timed out. If the backend is waking up from idle sleep, please retry in a moment.',
+        'Request timed out. If the backend is waking up from idle sleep on Render, please wait a few seconds and retry.',
         408
       );
     }
-    throw err;
+    throw new ApiError(
+      `Cannot reach the backend API (${API_BASE_URL || 'same-origin'}). Verify the FastAPI server is running and ALLOWED_ORIGINS includes ${window.location.origin}.`,
+      0
+    );
   } finally {
     window.clearTimeout(timer);
     if (externalSignal) {
@@ -103,15 +166,18 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
-  analyze: (payload: {
-    code: string;
-    language?: string | null;
-    filename?: string;
-    mode: AnalysisMode;
-    description?: string;
-    question?: string;
-    store_source_code?: boolean;
-  }, signal?: AbortSignal) => {
+  analyze: (
+    payload: {
+      code: string;
+      language?: string | null;
+      filename?: string;
+      mode: AnalysisMode;
+      description?: string;
+      question?: string;
+      store_source_code?: boolean;
+    },
+    signal?: AbortSignal
+  ) => {
     const modeEndpointMap: Record<AnalysisMode, string> = {
       complete: '/api/analyze',
       errors: '/api/analyze',
@@ -244,20 +310,28 @@ export const api = {
       repository_url?: string | null;
     }
   ): Promise<{ blob: Blob; filename: string }> => {
-    const res = await fetch(`${BASE}/api/reports/${format}`, {
+    if (import.meta.env.PROD && !API_BASE_URL) {
+      throw new ApiError(
+        'Backend API URL is not configured. Set VITE_API_BASE_URL in Netlify environment variables and redeploy.',
+        0
+      );
+    }
+    const res = await fetch(`${API_BASE_URL}/api/reports/${format}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
     if (!res.ok) {
-      let detail = `Failed to export ${format.toUpperCase()} report (${res.status})`;
-      try {
-        const err = await res.json();
-        if (err?.detail) detail = String(err.detail);
-      } catch {
-        // ignore
+      let detail: string | undefined;
+      if ((res.headers.get('content-type') || '').toLowerCase().includes('application/json')) {
+        try {
+          const err = await res.json();
+          if (err?.detail) detail = String(err.detail);
+        } catch {
+          // ignore
+        }
       }
-      throw new ApiError(detail, res.status);
+      throw new ApiError(formatHttpError(res.status, `/api/reports/${format}`, detail), res.status);
     }
     const blob = await res.blob();
     const cd = res.headers.get('Content-Disposition') || '';

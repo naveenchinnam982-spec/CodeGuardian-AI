@@ -2,6 +2,7 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../App';
 import { ResultsPanel } from '../components/ResultsPanel';
+import { api } from '../services/api';
 import { detectLanguageLocally } from '../utils/localDetect';
 import type { AnalysisResult } from '../types/api';
 
@@ -120,5 +121,27 @@ describe('CodeGuardian AI Simplified Frontend', () => {
     const issueTitle = await screen.findByText("Use of dangerous built-in 'eval()'");
     issueTitle.click();
     expect(jumpSpy).toHaveBeenCalledWith(4);
+  });
+
+  it('gives clear diagnostics for HTML responses, 404, 429, and 503 instead of generic errors', async () => {
+    globalThis.fetch = vi.fn(() =>
+      Promise.resolve(new Response('<!doctype html><html></html>', { status: 200, headers: { 'Content-Type': 'text/html' } }))
+    ) as unknown as typeof fetch;
+    await expect(api.health()).rejects.toThrow(/non-JSON response/i);
+
+    globalThis.fetch = vi.fn(() =>
+      Promise.resolve(new Response(JSON.stringify({ detail: 'Not Found' }), { status: 404, headers: { 'Content-Type': 'application/json' } }))
+    ) as unknown as typeof fetch;
+    await expect(api.analyze({ code: 'print(1)', mode: 'complete' })).rejects.toThrow(/VITE_API_BASE_URL/i);
+
+    globalThis.fetch = vi.fn(() =>
+      Promise.resolve(new Response(JSON.stringify({}), { status: 429, headers: { 'Content-Type': 'application/json' } }))
+    ) as unknown as typeof fetch;
+    await expect(api.analyze({ code: 'print(1)', mode: 'complete' })).rejects.toThrow(/quota/i);
+
+    globalThis.fetch = vi.fn(() =>
+      Promise.resolve(new Response(JSON.stringify({ detail: 'AI Not Configured' }), { status: 503, headers: { 'Content-Type': 'application/json' } }))
+    ) as unknown as typeof fetch;
+    await expect(api.testAI()).rejects.toThrow(/AI Not Configured/i);
   });
 });

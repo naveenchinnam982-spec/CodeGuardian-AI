@@ -1,7 +1,7 @@
 import { CheckCircle2, RefreshCw, Shield, XCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useAppStatus } from '../hooks/useAppStatus';
-import { api } from '../services/api';
+import { API_BASE_URL, api } from '../services/api';
 import type { LimitsResponse } from '../types/api';
 
 export function SettingsPage() {
@@ -78,7 +78,12 @@ export function SettingsPage() {
                   : 'AI Not Configured'}
             </p>
             <p className="mt-0.5 text-xs text-slate-400">
-              {aiStatus?.message || 'Ensure the FastAPI backend is running on http://localhost:8000.'}
+              {aiStatus?.message ||
+                (API_BASE_URL
+                  ? `Unable to reach backend API at ${API_BASE_URL}. Verify the service is running and CORS allows ${window.location.origin}.`
+                  : import.meta.env.PROD
+                    ? 'VITE_API_BASE_URL is not configured. Set it in Netlify environment variables to your Render FastAPI URL and redeploy.'
+                    : 'Unable to reach the FastAPI backend via /api proxy. Start the backend server.')}
             </p>
           </div>
           {backendReachable && aiStatus?.configured && (
