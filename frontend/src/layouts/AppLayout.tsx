@@ -31,11 +31,11 @@ export function AppLayout() {
   };
 
   return (
-    <div className="flex min-h-screen w-full flex-col overflow-x-hidden bg-[#0b0f17] text-slate-100">
-      <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between gap-4 border-b border-slate-800 bg-[#0d131d]/95 px-4 backdrop-blur-sm sm:px-6">
+    <div className="cg-app-shell flex min-h-screen w-full flex-col overflow-x-hidden text-slate-100">
+      <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between gap-4 border-b border-white/10 bg-[#090d1beF] px-4 shadow-[0_8px_35px_rgba(2,6,23,0.35)] backdrop-blur-xl sm:px-6">
         <div className="flex items-center gap-6">
           <NavLink to="/" aria-label="CodeFix982 home" className="flex items-center gap-2.5">
-            <img src="/codefix982-logo.svg" alt="CodeFix982" className="h-10 w-10 shrink-0 object-contain" />
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-cyan-400 via-blue-500 to-violet-600 shadow-lg shadow-blue-500/25"><img src="/codefix982-logo.svg" alt="CodeFix982" className="h-8 w-8 object-contain" /></span>
             <span className="text-sm font-bold tracking-tight text-white">CodeFix982</span>
           </NavLink>
 
@@ -43,7 +43,7 @@ export function AppLayout() {
             {NAV_ITEMS.map(({ to, label, icon: Icon }) => {
               const active = isNavActive(to);
               return (
-                <NavLink key={to} to={to} className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${active ? 'bg-blue-600/15 text-blue-400' : 'text-slate-400 hover:bg-slate-800/70 hover:text-slate-100'}`}>
+                <NavLink key={to} to={to} className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold transition-all duration-200 ${active ? 'bg-gradient-to-r from-cyan-400/15 via-blue-500/15 to-violet-500/15 text-cyan-200 shadow-[inset_0_0_0_1px_rgba(103,232,249,0.2)]' : 'text-slate-400 hover:bg-white/5 hover:text-white'}`}>
                   <Icon className="h-3.5 w-3.5" />
                   <span>{label}</span>
                 </NavLink>
@@ -66,7 +66,7 @@ export function AppLayout() {
       {mobileOpen && (
         <div className="fixed inset-0 z-50 flex md:hidden">
           <div className="fixed inset-0 bg-black/70" onClick={() => setMobileOpen(false)} />
-          <aside className="relative flex w-64 max-w-[82vw] flex-col border-r border-slate-800 bg-[#0d131d]">
+          <aside className="relative flex w-64 max-w-[82vw] flex-col border-r border-white/10 bg-[#0b1020]">
             <div className="flex h-16 items-center justify-between border-b border-slate-800 px-4">
               <div className="flex items-center gap-2">
                 <img src="/codefix982-logo.svg" alt="" className="h-9 w-9 object-contain" />
@@ -78,7 +78,7 @@ export function AppLayout() {
             </div>
             <nav className="flex-1 space-y-1 p-3">
               {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
-                <NavLink key={to} to={to} className={`flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium ${isNavActive(to) ? 'bg-blue-600/15 text-blue-400' : 'text-slate-400 hover:bg-slate-800/70 hover:text-white'}`}>
+                <NavLink key={to} to={to} className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-semibold transition-all ${isNavActive(to) ? 'bg-gradient-to-r from-cyan-400/15 via-blue-500/15 to-violet-500/15 text-cyan-200 ring-1 ring-cyan-300/20' : 'text-slate-400 hover:bg-white/5 hover:text-white'}`}>
                   <Icon className="h-4 w-4" />
                   <span>{label}</span>
                 </NavLink>
@@ -88,7 +88,7 @@ export function AppLayout() {
         </div>
       )}
 
-      <main className="min-w-0 flex-1 p-4 sm:p-6">
+      <main className="cg-main min-w-0 flex-1 p-4 sm:p-6">
         <Outlet />
       </main>
     </div>
