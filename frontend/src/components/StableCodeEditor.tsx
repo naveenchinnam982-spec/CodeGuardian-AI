@@ -42,8 +42,10 @@ const EDITOR_OPTIONS = {
   handleMouseWheel: true,
   mouseWheelScrollSensitivity: 1.15,
   fastScrollSensitivity: 5,
-  alwaysConsumeMouseWheel: false,
-  scrollbar: { vertical: 'auto', horizontal: 'auto', verticalScrollbarSize: 12, horizontalScrollbarSize: 10, useShadows: true },
+  // Keep the editor itself in control of wheel scrolling; show a clear scrollbar
+  // so users can scroll long pasted files without hunting for the tiny thumb.
+  alwaysConsumeMouseWheel: true,
+  scrollbar: { vertical: 'visible', horizontal: 'visible', verticalScrollbarSize: 16, horizontalScrollbarSize: 14, useShadows: true, verticalHasArrows: false, horizontalHasArrows: false },
   scrollBeyondLastColumn: 3,
   accessibilitySupport: 'auto' as const,
 };
