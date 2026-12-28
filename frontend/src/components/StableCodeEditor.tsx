@@ -38,6 +38,14 @@ const EDITOR_OPTIONS = {
   renderLineHighlight: 'line' as const,
   tabSize: 4,
   fixedOverflowWidgets: true,
+  // Keep wheel and touch scrolling inside the editor reliable, including on phones.
+  handleMouseWheel: true,
+  mouseWheelScrollSensitivity: 1.15,
+  fastScrollSensitivity: 5,
+  alwaysConsumeMouseWheel: false,
+  scrollbar: { vertical: 'auto', horizontal: 'auto', verticalScrollbarSize: 12, horizontalScrollbarSize: 10, useShadows: true },
+  scrollBeyondLastColumn: 3,
+  accessibilitySupport: 'auto' as const,
 };
 
 const StableCodeEditorInner = forwardRef<StableCodeEditorHandle, StableCodeEditorProps>(
@@ -222,7 +230,7 @@ const StableCodeEditorInner = forwardRef<StableCodeEditorHandle, StableCodeEdito
     );
 
     return (
-      <div className="relative h-full w-full bg-[#1e1e1e]">
+      <div className="cg-code-editor relative h-full w-full min-h-0 min-w-0 overflow-hidden rounded-xl bg-[#1e1e1e]">
         {isEmpty && (
           <div className="pointer-events-none absolute left-[64px] top-[14px] z-10 select-none font-mono text-[13.5px] leading-[22px] text-slate-500">
             {placeholder}
