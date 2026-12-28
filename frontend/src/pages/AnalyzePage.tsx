@@ -445,10 +445,10 @@ export function AnalyzePage({ defaultMode = 'complete' }: { defaultMode?: Analys
   const showResults = Boolean(analysis || loading);
 
   return (
-    <div className="mx-auto flex max-w-[1600px] flex-col gap-3">
+    <div className="mx-auto flex w-full max-w-[1600px] min-w-0 flex-col gap-3">
       {/* Minimal Top Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <div className="mr-auto min-w-[220px]">
+      <div className="flex min-w-0 flex-col items-stretch justify-between gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+        <div className="mr-auto min-w-0 w-full sm:min-w-[220px]">
           <div className="flex items-center gap-2">
             <span className="rounded-full border border-cyan-300/30 bg-gradient-to-r from-cyan-400/15 via-blue-500/15 to-violet-500/15 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.2em] text-cyan-200 shadow-[0_0_22px_rgba(34,211,238,0.08)]">AI Workspace</span>
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_10px_#34d399]" />
@@ -458,7 +458,7 @@ export function AnalyzePage({ defaultMode = 'complete' }: { defaultMode?: Analys
           <p className="mt-1 text-sm text-slate-300/90">Find bugs, uncover security risks, and improve your code with AI.</p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto">
           <select
             value={manualLanguage}
             onChange={(e) => {
@@ -470,7 +470,7 @@ export function AnalyzePage({ defaultMode = 'complete' }: { defaultMode?: Analys
                 editorRef.current?.setLanguage(localDet.monacoLanguage);
               }
             }}
-            className="cg-input h-8 w-auto min-w-[140px] py-1 text-xs"
+            className="cg-input h-9 min-w-0 flex-1 py-1 text-xs sm:w-auto sm:flex-none sm:min-w-[140px]"
             aria-label="Programming language"
           >
             <option value="">
@@ -486,7 +486,7 @@ export function AnalyzePage({ defaultMode = 'complete' }: { defaultMode?: Analys
           </select>
 
           <input ref={fileInputRef} type="file" onChange={handleUpload} className="hidden" />
-          <button type="button" onClick={() => fileInputRef.current?.click()} className="cg-btn-secondary h-8 text-xs">
+          <button type="button" onClick={() => fileInputRef.current?.click()} className="cg-btn-secondary min-h-9 text-xs">
             <Upload className="h-3.5 w-3.5" />
             Upload File
           </button>
@@ -521,7 +521,7 @@ export function AnalyzePage({ defaultMode = 'complete' }: { defaultMode?: Analys
             type="button"
             onClick={() => runAnalysis('fix', 'fix')}
             disabled={loading}
-            className="cg-btn-primary h-9 px-4 text-xs font-bold shadow-[0_8px_25px_rgba(59,130,246,0.22)]"
+            className="cg-btn-primary min-h-9 px-4 text-xs font-bold shadow-[0_8px_25px_rgba(59,130,246,0.22)]"
           >
             {loading && activeAction === 'fix' ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -688,10 +688,10 @@ export function AnalyzePage({ defaultMode = 'complete' }: { defaultMode?: Analys
       {/* Main Split Workspace: Larger Editor + Compact Results Panel */}
       <div
         className={`grid min-w-0 gap-4 ${
-          showResults ? 'lg:grid-cols-[minmax(0,1.5fr)_minmax(380px,1fr)]' : 'grid-cols-1'
+          showResults ? 'xl:grid-cols-[minmax(0,1.5fr)_minmax(360px,1fr)]' : 'grid-cols-1'
         }`}
       >
-        <div className="cg-panel min-w-0 h-[72vh] min-h-[480px] max-h-[840px] overflow-hidden">
+        <div className="cg-panel h-[62vh] min-h-[360px] max-h-[840px] min-w-0 overflow-hidden sm:h-[72vh] sm:min-h-[480px]">
           <StableCodeEditor
             ref={editorRef}
             placeholder="Paste your code here or upload a file..."
@@ -700,7 +700,7 @@ export function AnalyzePage({ defaultMode = 'complete' }: { defaultMode?: Analys
         </div>
 
         {showResults && (
-          <div className="cg-panel min-w-0 w-full h-[72vh] min-h-[480px] max-h-[840px] overflow-hidden">
+          <div className="cg-panel h-[62vh] min-h-[360px] max-h-[840px] min-w-0 w-full overflow-hidden sm:h-[72vh] sm:min-h-[480px]">
             {loading ? (
               <div className="flex h-full flex-col items-center justify-center gap-2.5 text-center">
                 <Loader2 className="h-6 w-6 animate-spin text-blue-400" />
