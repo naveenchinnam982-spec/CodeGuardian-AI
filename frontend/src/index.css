@@ -90,3 +90,56 @@
   background-clip: text;
   color: transparent;
 }
+
+
+/* Smooth page and nested-panel scrolling with mobile touch momentum. */
+html {
+  scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  overscroll-behavior-y: contain;
+}
+
+.cg-main,
+.cg-panel,
+.cg-code-editor {
+  min-width: 0;
+}
+
+.cg-panel {
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.cg-code-editor .monaco-editor,
+.cg-code-editor .monaco-scrollable-element,
+.cg-code-editor .overflow-guard {
+  max-width: 100%;
+}
+
+.cg-code-editor .monaco-scrollable-element > .scrollbar {
+  touch-action: pan-y;
+}
+
+@media (max-width: 640px) {
+  .cg-main {
+    padding: 0.75rem;
+  }
+
+  .cg-code-editor .monaco-editor,
+  .cg-code-editor .monaco-editor .overflow-guard {
+    touch-action: pan-y;
+  }
+
+  .cg-code-editor .monaco-editor .margin {
+    width: 42px !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
